@@ -166,17 +166,7 @@ render();initMap();syncTime();setInterval(render,1000);setInterval(syncTime,60*1
 
 
 // --- Ring / Yemek menusu entegrasyonu ---
-const fallbackMenu = {
- '2026-11-23':{soup:['Yoğurt Çorba'],main:['Arnavut Ciğeri','Nugget','Zeytinyağlı Tabağı'],side:['Pirinç Pilavı','Peynirli Kuskus'],dessert:['Basma Kadayıf'],drink:['Kola / Ayran']},
- '2026-11-24':{soup:['İşkembe Çorba'],main:['Nohut Yemeği','Sebze Sote','Zeytinyağlı Tabağı'],side:['Tel Şehriyeli Pirinç Pilavı','Mantar Soslu Makarna'],dessert:['Süt Helvası'],drink:['Cacık']},
- '2026-11-25':{soup:['Ezogelin Çorba'],main:['Hamsi Tava','Taze Fasulye','Zeytinyağlı Tabağı'],side:['Meyhane Pilavı','Soslu Makarna'],dessert:['Tahin Pekmez'],drink:['Meyve Suyu']},
- '2026-11-26':{soup:['Begova Çorba'],main:['Yoğurtlu Ispanak','Karnabahar','Zeytinyağlı Tabağı'],side:['Karışık Börek','Erişte'],dessert:['Supangle'],drink:['Komposto']},
- '2026-11-27':{soup:['Mercimek Çorba'],main:['Arnavut Tavuk','Kereviz','Zeytinyağlı Tabağı'],side:['Fırın Makarna','Bulgur Pilavı'],dessert:['Lotus Tatlı'],drink:['Ayran']},
- '2026-11-28':{soup:['Kış Çorbası'],main:['Patlıcan Musakka','Brokoli','Zeytinyağlı Tabağı'],side:['Sade Pirinç Pilavı','Soslu Makarna'],dessert:['Keşkül'],drink:['Limonata']},
- '2026-11-29':{soup:['Kaşarlı Domates Çorbası'],main:['İzmir Köfte','Zeytinyağlı Tabağı'],side:['Sade Pilav'],dessert:['Revani'],drink:['Ayran']},
- '2026-11-30':{soup:['Ezogelin Çorba'],main:['Piliç Tantuni','Bezelye','Zeytinyağlı Tabağı'],side:['Pirinç Pilavı','Yayla Soslu Makarna'],dessert:['Cevizli Baklava'],drink:['Ayran']}
-};
-let menuData={...fallbackMenu}, menuDates=Object.keys(menuData).sort(), menuIndex=0;
+let menuData={}, menuDates=[], menuIndex=0;
 function isoIstanbul(ms){const p=parts(ms);return `${p.year}-${p.month}-${p.day}`}
 function trDate(iso){const d=new Date(iso+'T12:00:00+03:00');return new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d)}
 function foodCard(icon,title,items,wide=false){return `<article class="food-card${wide?' wide':''}"><div class="food-icon">${icon}</div><div class="food-title">${title}</div>${(items||[]).filter(Boolean).map((x,i)=>`<div class="food-item${i?' secondary':''}">${x}</div>`).join('')}</article>`}
@@ -191,50 +181,23 @@ function selectTodayMenu(){const key=isoIstanbul(current()||Date.now()),exact=me
 document.querySelectorAll('.main-tab').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.view;document.querySelectorAll('.main-tab').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',x===b)});$('ringView').classList.toggle('active',v==='ring');$('menuView').classList.toggle('active',v==='menu');$('menuView').hidden=v!=='menu';if(v==='ring'&&map)setTimeout(()=>map.invalidateSize(),50);if(v==='menu'&&menuDates.length)selectTodayMenu()}));
 $('prevMenuDay').addEventListener('click',()=>{menuIndex--;renderMenu()});$('nextMenuDay').addEventListener('click',()=>{menuIndex++;renderMenu()});$('todayMenu').addEventListener('click',selectTodayMenu);
 function normalizeText(s){return s.replace(/\s+/g,' ').trim()}
-let menuLoading=false;async function loadMenuPdf(){
- if(menuLoading)return;
+async function loadMenuPdf(){
  if(!window.pdfjsLib){setTimeout(loadMenuPdf,350);return}
- menuLoading=true
  try{
-  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;
-  const page=await pdf.getPage(1), content=await page.getTextContent();
-  const items=content.items.map(i=>({t:(i.str||'').replace(/\s+/g,' ').trim(),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
-  const dateRe=/^\d{1,2}\.\d{1,2}\.\d{4}$/;
-  const dateItems=items.filter(i=>dateRe.test(i.t)).sort((a,b)=>a.x-b.x);
-  if(dateItems.length<3)throw new Error('Tarih sütunları bulunamadı');
-  const dates=dateItems.map(d=>{const [day,month,year]=d.t.split('.');return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`});
-  const xs=dateItems.map(d=>d.x), result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
-  const norm=t=>t.toLocaleUpperCase('tr-TR').replace(/\s+/g,' ').trim();
-  const rowDefs=[
-   {key:'soup', names:['ÇORBA']},
-   {key:'main', names:['OPSİYON 1','OPSİYON 2','OPSİYON 3']},
-   {key:'side', names:['OPSİYON 1','OPSİYON 2']},
-   {key:'dessert', names:['TATLI']},
-   {key:'drink', names:['İÇECEK']}
-  ];
-  // PDF'deki satırları soldaki etiketlerin Y koordinatından bul. Aynı OPSİYON adları için yukarıdan aşağı sıralama kullanılır.
-  const optionItems=items.filter(i=>/^OPS[İI]YON [123]$/i.test(norm(i.t))).sort((a,b)=>b.y-a.y);
-  const soupLabel=items.find(i=>norm(i.t)==='ÇORBA');
-  const dessertLabel=items.find(i=>norm(i.t)==='TATLI');
-  const drinkLabel=items.find(i=>norm(i.t)==='İÇECEK');
-  if(!soupLabel||optionItems.length<5||!dessertLabel||!drinkLabel)throw new Error('Menü satır etiketleri bulunamadı');
-  const rows=[
-   {key:'soup',y:soupLabel.y},
-   {key:'main',y:optionItems[0].y},{key:'main',y:optionItems[1].y},{key:'main',y:optionItems[2].y},
-   {key:'side',y:optionItems[3].y},{key:'side',y:optionItems[4].y},
-   {key:'dessert',y:dessertLabel.y},{key:'drink',y:drinkLabel.y}
-  ];
-  const skip=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPS[İI]YON \d|ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
-  items.forEach(it=>{
-   if(dateRe.test(it.t)||skip.test(it.t)||it.t==='0')return;
-   let row=null,dy=Infinity;rows.forEach(r=>{const d=Math.abs(it.y-r.y);if(d<dy){dy=d;row=r}});if(!row||dy>13)return;
-   let idx=-1,dx=Infinity;xs.forEach((x,i)=>{const d=Math.abs(it.x-x);if(d<dx){dx=d;idx=i}});if(idx<0||dx>100)return;
-   result[dates[idx]][row.key].push(it.t);
-  });
+  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
+  const items=content.items.map(i=>({t:normalizeText(i.str),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
+  const dateItems=items.filter(i=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
+  const dates=dateItems.map(d=>{const [day,month,year]=d.t.split('.');return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`});const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
+  const labels=items.filter(i=>/^(ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK)$/.test(i.t.toUpperCase()));
+  const labelY={};labels.forEach(i=>labelY[i.t.toUpperCase()]=i.y);
+  const ys=Object.values(labelY).sort((a,b)=>b-a);if(ys.length<4)throw new Error('Menü satırları bulunamadı');
+  const category=y=>{if(labelY['ÇORBA']&&Math.abs(y-labelY['ÇORBA'])<22)return 'soup';if(labelY['TATLI']&&Math.abs(y-labelY['TATLI'])<22)return 'dessert';if(labelY['İÇECEK']&&Math.abs(y-labelY['İÇECEK'])<22)return 'drink';if(labelY['ANA YEMEK']&&labelY['YARDIMCI YEMEK']&&y<labelY['ANA YEMEK']+15&&y>labelY['YARDIMCI YEMEK']+15)return 'main';if(labelY['YARDIMCI YEMEK']&&labelY['TATLI']&&y<labelY['YARDIMCI YEMEK']+15&&y>labelY['TATLI']+15)return 'side';return null};
+  const ignore=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPSİYON \d|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
+  items.forEach(it=>{if(ignore.test(it.t)||/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(it.t)||labels.includes(it))return;const cat=category(it.y);if(!cat)return;let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<95&&it.t!=='0')result[dates[idx]][cat].push(it.t)});
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
-  if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF satırları eşleştirilemedi');
-  menuData=result;menuDates=Object.keys(result).sort();menuLoading=false;selectTodayMenu();
- }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü okunamadı';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">menu.pdf okunamadı: '+String(e.message||e)+'</div>';console.error('menu.pdf okuma hatası:',e);menuLoading=false}
+  if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF düzeni otomatik çözümlenemedi');
+  menuData=result;menuDates=Object.keys(result).sort();selectTodayMenu();
+ }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü okunamadı';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">menu.pdf okunamadı: '+String(e.message||e)+'</div>';console.error('menu.pdf okuma hatası:',e)}
 }
 $('menuDate').textContent='Menü yükleniyor…';$('menuCards').innerHTML='<div class="menu-empty">menu.pdf okunuyor…</div>';window.addEventListener('pdfjs-ready',loadMenuPdf,{once:true});setTimeout(()=>{if(!menuDates.length)loadMenuPdf()},1200);
 </script>
