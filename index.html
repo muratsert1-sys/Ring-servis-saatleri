@@ -67,7 +67,7 @@
 
 </div></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs" type="module">import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; window.pdfjsLib=pdfjsLib; pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs"; window.dispatchEvent(new Event("pdfjs-ready"));</script><script>
+<script type="module">import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs"; window.pdfjsLib=pdfjsLib; window.dispatchEvent(new Event("pdfjs-ready"));</script><script>
 'use strict';
 const timetable={
  weekday:[
@@ -155,19 +155,29 @@ function updateVehicle(now){
  if(active){for(let i=0;i<active.cp.length-1;i++){const a=active.cp[i],b=active.cp[i+1];if(now>=a.time&&now<=b.time){const path=routePaths[a.code+'-'+b.code]||[L.latLng(places[a.code].lat,places[a.code].lng),L.latLng(places[b.code].lat,places[b.code].lng)];vehicleMarker.setLatLng(pointAlong(path,(now-a.time)/(b.time-a.time)));$('mapStatus').textContent=`Hareket halinde · ${a.code==='FREN'?'Bosch Fren':a.code} → ${b.code==='FREN'?'Bosch Fren':b.code}`;return}}}
  const target=upcoming?upcoming.cp[0]:last?last.cp[last.cp.length-1]:{code:'BU1'},v=places[target.code];vehicleMarker.setLatLng([v.lat,v.lng]);$('mapStatus').textContent=upcoming?`${target.code==='FREN'?'Bosch Fren':target.code} noktasında · sonraki bilinen saat ${fmt(target.time)}`:'Bugünkü bilinen tarife hareketleri tamamlandı'
 }
+let timeSyncBusy=false;
+async function fetchInternetTime(url,parser,timeoutMs=6500){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeoutMs);
+ try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);const ts=parser(await r.json());if(!Number.isFinite(ts))throw new Error('Geçersiz saat');return ts}finally{clearTimeout(timer)}
+}
 async function syncTime(){
- const timeoutMs=1800;
- const request=async(url,parse)=>{const c=new AbortController(),id=setTimeout(()=>c.abort(),timeoutMs);try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw 0;return parse(await r.json())}finally{clearTimeout(id)}};
- const jobs=[
-  request('https://timeapi.io/api/Time/current/zone?timeZone=UTC',j=>{const v=j.dateTime;return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(v)?v:v+'Z')}),
-  request('https://worldtimeapi.org/api/timezone/Europe/Istanbul',j=>Date.parse(j.utc_datetime))
- ];
- try{const before=performance.now(),ts=await Promise.any(jobs),after=performance.now();if(!Number.isFinite(ts))throw 0;serverNow=ts+(after-before)/2;serverPerf=after;if(!dayWasChosen){day=weekdayName(serverNow)==='Saturday'?'saturday':'weekday';document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x.dataset.day===day))}$('sync').textContent='İnternet saati senkronize';render();return}catch(e){}
- $('sync').textContent=serverNow!==null?'İnternet saati korunuyor · yeniden deneniyor':'İnternet saati bekleniyor · yeniden deneniyor';if(serverNow!==null)render();
+ if(timeSyncBusy)return;timeSyncBusy=true;
+ $('sync').textContent=serverNow===null?'İnternet saati alınıyor…':'İnternet saati yenileniyor…';
+ const started=performance.now();
+ try{
+  const ts=await Promise.any([
+   fetchInternetTime('https://timeapi.io/api/Time/current/zone?timeZone=UTC',j=>{const v=j.dateTime;return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(v)?v:v+'Z')}),
+   fetchInternetTime('https://worldtimeapi.org/api/timezone/Europe/Istanbul',j=>Date.parse(j.utc_datetime))
+  ]);
+  const ended=performance.now();serverNow=ts+(ended-started)/2;serverPerf=ended;
+  if(!dayWasChosen){day=weekdayName(serverNow)==='Saturday'?'saturday':'weekday';document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x.dataset.day===day))}
+  $('sync').textContent='İnternet saati senkronize';render();
+ }catch(e){$('sync').textContent=serverNow===null?'İnternet saati alınamadı · yeniden deneniyor':'İnternet saati korunuyor · bağlantı bekleniyor';if(serverNow!==null)render()}
+ finally{timeSyncBusy=false}
 }
 $('factories').addEventListener('click',e=>{const b=e.target.closest('button[data-factory]');if(!b)return;factory=b.dataset.factory;document.querySelectorAll('[data-factory]').forEach(x=>x.classList.toggle('active',x===b));render();if(mapReady)map.setView([places[factory].lat,places[factory].lng],15)});
 document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{day=b.dataset.day;dayWasChosen=true;document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x===b));render()}));
-render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null)syncTime()},5000);setInterval(syncTime,60*1000);
+render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},10000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},60000);
 
 
 // --- Ring / Yemek menusu entegrasyonu ---
@@ -189,16 +199,28 @@ function normalizeText(s){return s.replace(/\s+/g,' ').trim()}
 async function loadMenuPdf(){
  if(!window.pdfjsLib){setTimeout(loadMenuPdf,350);return}
  try{
-  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
   const items=content.items.map(i=>({t:normalizeText(i.str),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
   const dateItems=items.filter(i=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
   const dates=dateItems.map(d=>{const [day,month,year]=d.t.split('.');return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`});const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
-  const labels=items.filter(i=>/^(ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK)$/.test(i.t.toUpperCase()));
-  const labelY={};labels.forEach(i=>labelY[i.t.toUpperCase()]=i.y);
-  const ys=Object.values(labelY).sort((a,b)=>b-a);if(ys.length<4)throw new Error('Menü satırları bulunamadı');
-  const category=y=>{if(labelY['ÇORBA']&&Math.abs(y-labelY['ÇORBA'])<22)return 'soup';if(labelY['TATLI']&&Math.abs(y-labelY['TATLI'])<22)return 'dessert';if(labelY['İÇECEK']&&Math.abs(y-labelY['İÇECEK'])<22)return 'drink';if(labelY['ANA YEMEK']&&labelY['YARDIMCI YEMEK']&&y<labelY['ANA YEMEK']+15&&y>labelY['YARDIMCI YEMEK']+15)return 'main';if(labelY['YARDIMCI YEMEK']&&labelY['TATLI']&&y<labelY['YARDIMCI YEMEK']+15&&y>labelY['TATLI']+15)return 'side';return null};
-  const ignore=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPSİYON \d|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
-  items.forEach(it=>{if(ignore.test(it.t)||/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(it.t)||labels.includes(it))return;const cat=category(it.y);if(!cat)return;let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<95&&it.t!=='0')result[dates[idx]][cat].push(it.t)});
+  const norm=t=>t.toLocaleUpperCase('tr-TR').replace(/\s+/g,' ').trim();
+  const optionItems=items.filter(i=>/^OPS[İI]YON [123]$/.test(norm(i.t))).sort((a,b)=>b.y-a.y);
+  const soupLabel=items.find(i=>norm(i.t)==='ÇORBA');
+  const dessertLabel=items.find(i=>norm(i.t)==='TATLI');
+  const drinkLabel=items.find(i=>norm(i.t)==='İÇECEK');
+  if(!soupLabel||optionItems.length<5||!dessertLabel||!drinkLabel)throw new Error('Menü satır etiketleri bulunamadı');
+  const rows=[
+    {key:'soup',y:soupLabel.y},
+    {key:'main',y:optionItems[0].y},{key:'main',y:optionItems[1].y},{key:'main',y:optionItems[2].y},
+    {key:'side',y:optionItems[3].y},{key:'side',y:optionItems[4].y},
+    {key:'dessert',y:dessertLabel.y},{key:'drink',y:drinkLabel.y}
+  ];
+  const ignore=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPS[İI]YON \d|ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
+  items.forEach(it=>{
+    if(ignore.test(it.t)||/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(it.t)||it.t==='0')return;
+    let row=null,dy=Infinity;rows.forEach(r=>{const d=Math.abs(it.y-r.y);if(d<dy){dy=d;row=r}});if(!row||dy>13)return;
+    let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<100)result[dates[idx]][row.key].push(it.t);
+  });
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
   if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF düzeni otomatik çözümlenemedi');
   menuData=result;menuDates=Object.keys(result).sort();selectTodayMenu();
