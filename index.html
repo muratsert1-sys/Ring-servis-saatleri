@@ -67,7 +67,7 @@
 
 </div></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs" type="module">import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; window.pdfjsLib=pdfjsLib; pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs"; window.dispatchEvent(new Event("pdfjs-ready"));</script><script>
+<script type="module">import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs"; window.pdfjsLib=pdfjsLib; window.dispatchEvent(new Event("pdfjs-ready"));</script><script>
 'use strict';
 const timetable={
  weekday:[
@@ -184,7 +184,7 @@ function normalizeText(s){return s.replace(/\s+/g,' ').trim()}
 async function loadMenuPdf(){
  if(!window.pdfjsLib){setTimeout(loadMenuPdf,350);return}
  try{
-  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
   const items=content.items.map(i=>({t:normalizeText(i.str),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
   const dateItems=items.filter(i=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
   const dates=dateItems.map(d=>{const [day,month,year]=d.t.split('.');return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`});const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
@@ -203,8 +203,12 @@ async function loadMenuPdf(){
   const ignore=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPS[İI]YON \d|ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
   items.forEach(it=>{
     if(ignore.test(it.t)||/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(it.t)||it.t==='0')return;
-    let row=null,dy=Infinity;rows.forEach(r=>{const d=Math.abs(it.y-r.y);if(d<dy){dy=d;row=r}});if(!row||dy>13)return;
-    let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<100)result[dates[idx]][row.key].push(it.t);
+    let row=null,dy=Infinity;
+    rows.forEach(r=>{const d=Math.abs(it.y-r.y);if(d<dy){dy=d;row=r}});
+    if(!row||dy>13)return;
+    let idx=0,dist=Infinity;
+    xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});
+    if(dist<100)result[dates[idx]][row.key].push(it.t);
   });
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
   if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF düzeni otomatik çözümlenemedi');
