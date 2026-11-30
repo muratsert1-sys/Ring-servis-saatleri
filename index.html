@@ -112,7 +112,7 @@ const timetable={
   {dir:'BU2',n:6,BU2:'14:30',BU4:'14:33'}
  ]
 };
-const places={BU1:{name:'BU1 · Yeşil Cd.',lat:40.245038,lng:28.950292},FREN:{name:'Bosch Fren',lat:40.242851,lng:28.956279},BU4:{name:'BU4 · Eflatun Cd.',lat:40.231654,lng:28.949251},BU2:{name:'BU2 · Eflatun Cd.',lat:40.234112,lng:28.946201}};
+const places={BU1:{name:'BU1 · Yeşil Cd.',lat:40.246077,lng:28.949411},FREN:{name:'Bosch Fren',lat:40.242464,lng:28.959316},BU4:{name:'BU4 · Sarı Cd.',lat:40.232127,lng:28.949572},BU2:{name:'BU2 · Eflatun Cd.',lat:40.232092,lng:28.945769}};
 const routeOrders={BU1:['BU1','FREN','BU4','BU2'],BU2:['BU2','BU4','FREN','BU1']};
 let factory='BU1',day='weekday',dayWasChosen=false,serverNow=null,serverPerf=0,map=null,vehicleMarker=null,mapReady=false,routePaths={};
 const $=id=>document.getElementById(id);
@@ -194,7 +194,7 @@ function normalizeText(s){return s.replace(/\s+/g,' ').trim()}
 async function loadMenuPdf(){
  if(!window.pdfjsLib){setTimeout(loadMenuPdf,350);return}
  try{
-  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf',disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
+  const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
   const items=content.items.map(i=>({t:normalizeText(i.str),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
   const dateItems=items.filter(i=>/^\d{2}\.\d{2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
   const dates=dateItems.map(d=>d.t.split('.').reverse().join('-'));const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
