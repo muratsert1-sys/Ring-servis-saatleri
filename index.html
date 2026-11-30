@@ -186,18 +186,18 @@ async function loadMenuPdf(){
  try{
   const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;const page=await pdf.getPage(1);const content=await page.getTextContent();
   const items=content.items.map(i=>({t:normalizeText(i.str),x:i.transform[4],y:i.transform[5]})).filter(i=>i.t);
-  const dateItems=items.filter(i=>/^\d{2}\.\d{2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
-  const dates=dateItems.map(d=>d.t.split('.').reverse().join('-'));const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
+  const dateItems=items.filter(i=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(i.t)).sort((a,b)=>a.x-b.x);if(!dateItems.length)throw new Error('Tarih sütunları bulunamadı');
+  const dates=dateItems.map(d=>{const [day,month,year]=d.t.split('.');return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`});const xs=dateItems.map(d=>d.x);const result={};dates.forEach(d=>result[d]={soup:[],main:[],side:[],dessert:[],drink:[]});
   const labels=items.filter(i=>/^(ÇORBA|ANA YEMEK|YARDIMCI YEMEK|TATLI|İÇECEK)$/.test(i.t.toUpperCase()));
   const labelY={};labels.forEach(i=>labelY[i.t.toUpperCase()]=i.y);
   const ys=Object.values(labelY).sort((a,b)=>b-a);if(ys.length<4)throw new Error('Menü satırları bulunamadı');
   const category=y=>{if(labelY['ÇORBA']&&Math.abs(y-labelY['ÇORBA'])<22)return 'soup';if(labelY['TATLI']&&Math.abs(y-labelY['TATLI'])<22)return 'dessert';if(labelY['İÇECEK']&&Math.abs(y-labelY['İÇECEK'])<22)return 'drink';if(labelY['ANA YEMEK']&&labelY['YARDIMCI YEMEK']&&y<labelY['ANA YEMEK']+15&&y>labelY['YARDIMCI YEMEK']+15)return 'main';if(labelY['YARDIMCI YEMEK']&&labelY['TATLI']&&y<labelY['YARDIMCI YEMEK']+15&&y>labelY['TATLI']+15)return 'side';return null};
   const ignore=/^(Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar|OPSİYON \d|MENÜ İÇERİĞİ|Bir menüde|1 |Açık Büfe)/i;
-  items.forEach(it=>{if(ignore.test(it.t)||/^\d{2}\.\d{2}\.\d{4}$/.test(it.t)||labels.includes(it))return;const cat=category(it.y);if(!cat)return;let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<95&&it.t!=='0')result[dates[idx]][cat].push(it.t)});
+  items.forEach(it=>{if(ignore.test(it.t)||/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(it.t)||labels.includes(it))return;const cat=category(it.y);if(!cat)return;let idx=0,dist=Infinity;xs.forEach((x,i)=>{const dd=Math.abs(it.x-x);if(dd<dist){dist=dd;idx=i}});if(dist<95&&it.t!=='0')result[dates[idx]][cat].push(it.t)});
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
   if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF düzeni otomatik çözümlenemedi');
   menuData=result;menuDates=Object.keys(result).sort();selectTodayMenu();
- }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü yüklenemedi';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">Yeni menu.pdf okunamadı. Dosyanın aynı klasörde ve adının tam olarak menu.pdf olduğundan emin olun.</div>';console.error('menu.pdf yükleme hatası:',e)}
+ }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü okunamadı';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">menu.pdf okunamadı: '+String(e.message||e)+'</div>';console.error('menu.pdf okuma hatası:',e)}
 }
 window.addEventListener('pdfjs-ready',loadMenuPdf);setTimeout(loadMenuPdf,1200);selectTodayMenu();
 </script>
