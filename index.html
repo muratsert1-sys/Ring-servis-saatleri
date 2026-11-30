@@ -166,17 +166,7 @@ render();initMap();syncTime();setInterval(render,1000);setInterval(syncTime,60*1
 
 
 // --- Ring / Yemek menusu entegrasyonu ---
-const fallbackMenu = {
- '2026-11-23':{soup:['Yoğurt Çorba'],main:['Arnavut Ciğeri','Nugget','Zeytinyağlı Tabağı'],side:['Pirinç Pilavı','Peynirli Kuskus'],dessert:['Basma Kadayıf'],drink:['Kola / Ayran']},
- '2026-11-24':{soup:['İşkembe Çorba'],main:['Nohut Yemeği','Sebze Sote','Zeytinyağlı Tabağı'],side:['Tel Şehriyeli Pirinç Pilavı','Mantar Soslu Makarna'],dessert:['Süt Helvası'],drink:['Cacık']},
- '2026-11-25':{soup:['Ezogelin Çorba'],main:['Hamsi Tava','Taze Fasulye','Zeytinyağlı Tabağı'],side:['Meyhane Pilavı','Soslu Makarna'],dessert:['Tahin Pekmez'],drink:['Meyve Suyu']},
- '2026-11-26':{soup:['Begova Çorba'],main:['Yoğurtlu Ispanak','Karnabahar','Zeytinyağlı Tabağı'],side:['Karışık Börek','Erişte'],dessert:['Supangle'],drink:['Komposto']},
- '2026-11-27':{soup:['Mercimek Çorba'],main:['Arnavut Tavuk','Kereviz','Zeytinyağlı Tabağı'],side:['Fırın Makarna','Bulgur Pilavı'],dessert:['Lotus Tatlı'],drink:['Ayran']},
- '2026-11-28':{soup:['Kış Çorbası'],main:['Patlıcan Musakka','Brokoli','Zeytinyağlı Tabağı'],side:['Sade Pirinç Pilavı','Soslu Makarna'],dessert:['Keşkül'],drink:['Limonata']},
- '2026-11-29':{soup:['Kaşarlı Domates Çorbası'],main:['İzmir Köfte','Zeytinyağlı Tabağı'],side:['Sade Pilav'],dessert:['Revani'],drink:['Ayran']},
- '2026-11-30':{soup:['Ezogelin Çorba'],main:['Piliç Tantuni','Bezelye','Zeytinyağlı Tabağı'],side:['Pirinç Pilavı','Yayla Soslu Makarna'],dessert:['Cevizli Baklava'],drink:['Ayran']}
-};
-let menuData={...fallbackMenu}, menuDates=Object.keys(menuData).sort(), menuIndex=0;
+let menuData={}, menuDates=[], menuIndex=0;
 function isoIstanbul(ms){const p=parts(ms);return `${p.year}-${p.month}-${p.day}`}
 function trDate(iso){const d=new Date(iso+'T12:00:00+03:00');return new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d)}
 function foodCard(icon,title,items,wide=false){return `<article class="food-card${wide?' wide':''}"><div class="food-icon">${icon}</div><div class="food-title">${title}</div>${(items||[]).filter(Boolean).map((x,i)=>`<div class="food-item${i?' secondary':''}">${x}</div>`).join('')}</article>`}
@@ -207,7 +197,7 @@ async function loadMenuPdf(){
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
   if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF düzeni otomatik çözümlenemedi');
   menuData=result;menuDates=Object.keys(result).sort();selectTodayMenu();
- }catch(e){selectTodayMenu()}
+ }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü yüklenemedi';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">Yeni menu.pdf okunamadı. Dosyanın aynı klasörde ve adının tam olarak menu.pdf olduğundan emin olun.</div>';console.error('menu.pdf yükleme hatası:',e)}
 }
 window.addEventListener('pdfjs-ready',loadMenuPdf);setTimeout(loadMenuPdf,1200);selectTodayMenu();
 </script>
