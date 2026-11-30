@@ -188,11 +188,13 @@ function renderMenu(){
  $('prevMenuDay').disabled=menuIndex===0;$('nextMenuDay').disabled=menuIndex===menuDates.length-1;
 }
 function selectTodayMenu(){const key=isoIstanbul(current()||Date.now()),exact=menuDates.indexOf(key);if(exact>=0)menuIndex=exact;else{let best=0,bestDiff=Infinity;menuDates.forEach((d,i)=>{const diff=Math.abs(new Date(d)-new Date(key));if(diff<bestDiff){best=i;bestDiff=diff}});menuIndex=best}renderMenu()}
-document.querySelectorAll('.main-tab').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.view;document.querySelectorAll('.main-tab').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',x===b)});$('ringView').classList.toggle('active',v==='ring');$('menuView').classList.toggle('active',v==='menu');$('menuView').hidden=v!=='menu';if(v==='ring'&&map)setTimeout(()=>map.invalidateSize(),50);if(v==='menu')selectTodayMenu()}));
+document.querySelectorAll('.main-tab').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.view;document.querySelectorAll('.main-tab').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',x===b)});$('ringView').classList.toggle('active',v==='ring');$('menuView').classList.toggle('active',v==='menu');$('menuView').hidden=v!=='menu';if(v==='ring'&&map)setTimeout(()=>map.invalidateSize(),50);if(v==='menu'&&menuDates.length)selectTodayMenu()}));
 $('prevMenuDay').addEventListener('click',()=>{menuIndex--;renderMenu()});$('nextMenuDay').addEventListener('click',()=>{menuIndex++;renderMenu()});$('todayMenu').addEventListener('click',selectTodayMenu);
 function normalizeText(s){return s.replace(/\s+/g,' ').trim()}
-async function loadMenuPdf(){
+let menuLoading=false;async function loadMenuPdf(){
+ if(menuLoading)return;
  if(!window.pdfjsLib){setTimeout(loadMenuPdf,350);return}
+ menuLoading=true
  try{
   const pdf=await window.pdfjsLib.getDocument({url:'menu.pdf?v='+Date.now(),disableAutoFetch:false}).promise;
   const page=await pdf.getPage(1), content=await page.getTextContent();
@@ -231,10 +233,10 @@ async function loadMenuPdf(){
   });
   Object.values(result).forEach(m=>Object.keys(m).forEach(k=>m[k]=[...new Set(m[k])].filter(x=>x.length>1)));
   if(Object.values(result).filter(m=>m.soup.length||m.main.length).length<3)throw new Error('PDF satırları eşleştirilemedi');
-  menuData=result;menuDates=Object.keys(result).sort();selectTodayMenu();
- }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü okunamadı';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">menu.pdf okunamadı: '+String(e.message||e)+'</div>';console.error('menu.pdf okuma hatası:',e)}
+  menuData=result;menuDates=Object.keys(result).sort();menuLoading=false;selectTodayMenu();
+ }catch(e){menuData={};menuDates=[];$('menuDate').textContent='Menü okunamadı';$('menuWeek').textContent='menu.pdf';$('menuCards').innerHTML='<div class="menu-empty menu-error">menu.pdf okunamadı: '+String(e.message||e)+'</div>';console.error('menu.pdf okuma hatası:',e);menuLoading=false}
 }
-window.addEventListener('pdfjs-ready',loadMenuPdf);setTimeout(loadMenuPdf,1200);selectTodayMenu();
+$('menuDate').textContent='Menü yükleniyor…';$('menuCards').innerHTML='<div class="menu-empty">menu.pdf okunuyor…</div>';window.addEventListener('pdfjs-ready',loadMenuPdf,{once:true});setTimeout(()=>{if(!menuDates.length)loadMenuPdf()},1200);
 </script>
 </body>
 </html>
