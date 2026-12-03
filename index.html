@@ -208,28 +208,49 @@ function updateVehicle(now,serviceState){
  $('mapStatus').textContent=upcoming?`Sefer #${upcoming.trip.n} bekliyor · ${target.code==='FREN'?'Bosch Fren':target.code} · ${fmt(target.time)}`:'Bugünkü bilinen tarife hareketleri tamamlandı';
 }
 let timeSyncBusy=false;
-async function fetchInternetTime(url,parser,timeoutMs=6500){
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeoutMs);
- try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);const ts=parser(await r.json());if(!Number.isFinite(ts))throw new Error('Geçersiz saat');return ts}finally{clearTimeout(timer)}
+const TIME_TIMEOUT_MS=2800;
+function parseTimeApi(j){
+ const v=j.dateTime;if(!v)return NaN;
+ return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(v)?v:v+'Z');
+}
+function parseWorldTime(j){return Date.parse(j.utc_datetime||j.datetime)}
+async function fetchInternetTime(url,parser,timeoutMs=TIME_TIMEOUT_MS){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeoutMs),started=performance.now();
+ try{
+  const r=await fetch(url,{cache:'no-store',signal:c.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const ts=parser(await r.json());
+  if(!Number.isFinite(ts))throw new Error('Geçersiz saat');
+  const ended=performance.now();
+  return {ts:ts+(ended-started)/2,perf:ended};
+ }finally{clearTimeout(timer)}
+}
+function firstValidTime(tasks){
+ return new Promise((resolve,reject)=>{
+  let pending=tasks.length,lastError=new Error('Saat sunucularına ulaşılamadı');
+  for(const task of tasks)task().then(resolve).catch(e=>{lastError=e;if(--pending===0)reject(lastError)})
+ })
 }
 async function syncTime(){
  if(timeSyncBusy)return;timeSyncBusy=true;
  $('sync').textContent=serverNow===null?'İnternet saati alınıyor…':'İnternet saati yenileniyor…';
- const started=performance.now();
  try{
-  const ts=await Promise.any([
-   fetchInternetTime('https://timeapi.io/api/Time/current/zone?timeZone=UTC',j=>{const v=j.dateTime;return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(v)?v:v+'Z')}),
-   fetchInternetTime('https://worldtimeapi.org/api/timezone/Europe/Istanbul',j=>Date.parse(j.utc_datetime))
+  const r=await firstValidTime([
+   ()=>fetchInternetTime('https://timeapi.io/api/Time/current/zone?timeZone=UTC',parseTimeApi),
+   ()=>fetchInternetTime('https://worldtimeapi.org/api/timezone/Europe/Istanbul',parseWorldTime),
+   ()=>fetchInternetTime('https://worldtimeapi.org/api/timezone/Etc/UTC',parseWorldTime)
   ]);
-  const ended=performance.now();serverNow=ts+(ended-started)/2;serverPerf=ended;
+  serverNow=r.ts;serverPerf=r.perf;
   if(!dayWasChosen){day=weekdayName(serverNow)==='Saturday'?'saturday':'weekday';document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x.dataset.day===day))}
   $('sync').textContent='İnternet saati senkronize';render();
- }catch(e){$('sync').textContent=serverNow===null?'İnternet saati alınamadı · yeniden deneniyor':'İnternet saati korunuyor · bağlantı bekleniyor';if(serverNow!==null)render()}
- finally{timeSyncBusy=false}
+ }catch(e){
+  $('sync').textContent=serverNow===null?'İnternet saati alınamadı · 4 sn sonra tekrar denenecek':'İnternet saati korunuyor · bağlantı bekleniyor';
+  if(serverNow!==null)render();
+ }finally{timeSyncBusy=false}
 }
 $('factories').addEventListener('click',e=>{const b=e.target.closest('button[data-factory]');if(!b)return;factory=b.dataset.factory;document.querySelectorAll('[data-factory]').forEach(x=>x.classList.toggle('active',x===b));render();if(mapReady)map.setView([places[factory].lat,places[factory].lng],15)});
 document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{day=b.dataset.day;dayWasChosen=true;document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x===b));render()}));
-render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},10000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},60000);
+render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},4000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},120000);
 
 
 // --- Ring / Yemek menusu entegrasyonu ---
