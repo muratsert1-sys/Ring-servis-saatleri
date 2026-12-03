@@ -26,6 +26,9 @@
 .bosch-logo{width:205px;max-width:31vw;height:auto;display:block;object-fit:contain;pointer-events:none;user-select:none}.main-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#e5e5e9;padding:7px;border-radius:22px;margin:0 0 22px}.main-tab{border:0;border-radius:15px;padding:14px 10px;background:transparent;color:#36383c;font-size:17px;font-weight:800;cursor:pointer}.main-tab.active{background:#fff;color:var(--blue);box-shadow:0 4px 12px #0002}.page-view{display:none}.page-view.active{display:block}.menu-hero{display:flex;justify-content:space-between;align-items:center;gap:18px;background:linear-gradient(135deg,#fff 0%,#eef8ff 100%);border-left:7px solid var(--blue)}.menu-hero h2{margin:5px 0 0;font-size:25px}.menu-week{background:#eaf3f9;color:var(--blue);padding:10px 14px;border-radius:16px;font-weight:800;white-space:nowrap}.menu-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin-bottom:16px}.menu-nav button{border:0;border-radius:15px;padding:12px;background:#fff;color:var(--blue);font-weight:800;box-shadow:0 4px 14px #182b4410;cursor:pointer}.menu-nav button:nth-child(2){background:var(--blue);color:#fff}.menu-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:18px}.food-card{background:#fff;border-radius:22px;padding:17px;box-shadow:0 8px 24px #182b4410;min-height:145px}.food-card.wide{grid-column:1/-1}.food-icon{width:45px;height:45px;border-radius:14px;background:#eaf3f9;display:grid;place-items:center;font-size:24px;margin-bottom:10px}.food-title{font-size:12px;color:#8b8e92;font-weight:900;letter-spacing:.5px;margin-bottom:8px}.food-item{font-size:18px;font-weight:800;line-height:1.35;margin:5px 0}.food-item.secondary{font-size:15px;color:#5f6870}.menu-help p{line-height:1.5;color:#66717a}.menu-help code{background:#f1f1f5;padding:3px 6px;border-radius:6px}.pdf-button{display:inline-block;text-decoration:none;background:var(--blue);color:#fff;padding:11px 15px;border-radius:14px;font-weight:800}.menu-status{font-size:12px;color:#777;margin-top:12px}.menu-empty{grid-column:1/-1;padding:28px;text-align:center;background:#fff;border-radius:22px;color:#777}.menu-error{color:#a35b00}
 @media(max-width:520px){.bosch-logo{width:145px;max-width:39vw}.brand{flex-wrap:wrap}.brandline{height:34px}.clock{width:100%;margin-left:0;text-align:center}.main-tab{font-size:15px}.menu-grid{grid-template-columns:1fr}.food-card.wide{grid-column:auto}.menu-hero{align-items:flex-start;flex-direction:column}.menu-week{white-space:normal}.menu-nav{grid-template-columns:1fr 1fr 1fr}.menu-nav button{font-size:12px;padding:11px 5px}}
 .main-tab[data-view="ring"]{display:flex;align-items:center;justify-content:center;gap:8px}.tab-van{width:42px;height:27px;flex:0 0 auto;filter:drop-shadow(0 1px 2px #0003)}</style>
+<style id="kartaview-style">
+.kv-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}.kv-btn{border:0;border-radius:12px;padding:11px 15px;font-weight:800;cursor:pointer;background:#087db8;color:#fff}.kv-btn.secondary{background:#e8f4fa;color:#075d88}.kv-btn:focus-visible{outline:3px solid #ffc928;outline-offset:2px}.kv-panel{display:none;margin-top:12px}.kv-panel.open{display:block}.kv-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-weight:800}.kv-status{font-size:13px;color:#52606d}.kv-camera{position:relative;min-height:320px;height:52vh;max-height:560px;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#dcecf4,#f6fafc);display:grid;place-items:center;color:#385364;text-align:center}.kv-camera img{width:100%;height:100%;object-fit:cover;display:none}.kv-camera.has-image img{display:block}.kv-empty{padding:22px;max-width:620px}.kv-camera.has-image .kv-empty{display:none}.kv-overlay{position:absolute;left:12px;right:12px;bottom:12px;display:none;justify-content:space-between;gap:10px;align-items:end;pointer-events:none}.kv-camera.has-image .kv-overlay{display:flex}.kv-badge{background:#071d2ad9;color:white;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700}.kv-arrow{font-size:32px;line-height:1;text-shadow:0 2px 6px #000;transform-origin:center}.kv-note{font-size:12px;color:#667784;margin-top:7px}@media(max-width:700px){.kv-camera{height:48vh;min-height:300px}}
+</style>
 </head>
 <body>
 <header class="top">Ring Servisleri</header>
@@ -47,7 +50,10 @@
 <div class="countbox"><div class="countlabel">Geçişe Kalan Süre</div><div class="countrow"><div class="count" id="countdown">-- dk -- sn</div><div class="trip" id="tripNo">Sefer #—</div></div><div class="status" id="status">● Saat senkronizasyonu bekleniyor</div></div>
 <div class="eyebrow" style="margin-top:22px">TARİFEDEKİ DURAKLAR</div><div class="stops" id="stops"></div>
 </section>
-<section class="panel"><div style="font-size:19px;font-weight:800;margin-bottom:12px">🗺️ Canlı Ring Haritası</div><div class="mapmeta"><span id="mapStatus">Harita yükleniyor…</span><b>UZTUR · 27 kişilik midibüs</b></div><div class="mapwrap"><div id="ringMap"></div></div><div class="maplegend"><span><i class="legend-dot"></i> Fabrika / durak</span><span><i class="legend-line"></i> Ring güzergâhı</span><span>🚐 Konum, tarifedeki bilinen geçiş saatleri arasında tahmin edilir</span></div></section>
+<section class="panel"><div style="font-size:19px;font-weight:800;margin-bottom:12px">🗺️ Canlı Ring Haritası</div><div class="mapmeta"><span id="mapStatus">Harita yükleniyor…</span><b>UZTUR · 27 kişilik midibüs</b></div><div class="mapwrap"><div id="ringMap"></div></div><div class="maplegend"><span><i class="legend-dot"></i> Fabrika / durak</span><span><i class="legend-line"></i> Ring güzergâhı</span><span>🚐 Konum, tarifedeki bilinen geçiş saatleri arasında tahmin edilir</span></div>
+<div class="kv-tools"><button class="kv-btn" id="kvOpenBtn" type="button">🚌 Ücretsiz Sürücü Görünümünü Aç</button><button class="kv-btn secondary" id="kvRefreshBtn" type="button" hidden>Görüntüyü Yenile</button></div>
+<div class="kv-panel" id="kvPanel"><div class="kv-head"><span>KartaView Sürücü Görünümü</span><span class="kv-status" id="kvStatus" aria-live="polite">Hazır</span></div><div class="kv-camera" id="kvCamera"><img id="kvImage" alt="Midibüs konumuna yakın KartaView sokak görüntüsü"><div class="kv-empty" id="kvEmpty">Görüntü açıldığında midibüsün hesaplanan konumuna en yakın ücretsiz KartaView fotoğrafı burada gösterilir.</div><div class="kv-overlay"><span class="kv-badge" id="kvInfo">KartaView</span><span class="kv-badge kv-arrow" id="kvArrow">↑</span></div></div><div class="kv-note">Bu gerçek canlı kamera değildir. KartaView topluluğunun daha önce çektiği en yakın sokak fotoğrafıdır. Görüntü yaklaşık 45 saniyede bir yenilenir.</div></div>
+</section>
 <section class="panel"><div style="font-size:19px;font-weight:800">✨ Akıllı Ring Tavsiyesi</div><p class="advice" id="advice">Bir sonraki servis bilgisi hesaplanıyor.</p><div class="metrics"><div class="metric"><span>Yürüme Süresi</span><b>~3 dk</b></div><div class="metric"><span>Tahmini Doluluk</span><b>Bilgi yok</b></div><div class="metric"><span>Çıkış Zamanı</span><b id="leave">--:--</b></div></div></section>
 <div class="sectionhead"><span id="listTitle">BU1 GÜNLÜK GEÇİŞLERİ</span><strong id="tripCount">0 GEÇİŞ</strong></div>
 <div class="day"><button class="active" data-day="weekday" type="button">Hafta içi</button><button data-day="saturday" type="button">Cumartesi</button></div>
@@ -69,6 +75,19 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module">import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs"; window.pdfjsLib=pdfjsLib; window.dispatchEvent(new Event("pdfjs-ready"));</script><script>
 'use strict';
+let kvOpen=false,kvBusy=false,kvLastRequest=0,kvLastPosition=null,kvLastHeading=0,kvLastPhotoId=null;
+const KV_UPDATE_MS=45000,KV_RADIUS=120;
+function kvBearing(a,b){const r=Math.PI/180,p1=a.lat*r,p2=b.lat*r,dl=(b.lng-a.lng)*r;const y=Math.sin(dl)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);return(Math.atan2(y,x)/r+360)%360}
+function kvDeepArrays(value,out=[]){if(Array.isArray(value)){out.push(value);for(const v of value)kvDeepArrays(v,out)}else if(value&&typeof value==='object')for(const v of Object.values(value))kvDeepArrays(v,out);return out}
+function kvNum(v){const n=Number(v);return Number.isFinite(n)?n:null}
+function kvField(o,names){for(const n of names)if(o&&o[n]!==undefined&&o[n]!==null)return o[n];return null}
+function kvNormalizePhoto(o){if(!o||typeof o!=='object')return null;const lat=kvNum(kvField(o,['lat','latitude','gpsLat'])),lng=kvNum(kvField(o,['lng','lon','longitude','gpsLng']));const url=kvField(o,['fileUrl','fileurl','imageUrl','image_url','url','thumbUrl','thumbnailUrl','lth_name','name']);if(!url||typeof url!=='string')return null;const heading=kvNum(kvField(o,['heading','gpsHeading','projectionYaw','yaw','cameraHeading']));const id=String(kvField(o,['id','photoId','imageId','sequenceIndex'])??url);return{raw:o,lat,lng,url:url.startsWith('//')?'https:'+url:url,heading,id}}
+function kvDistance(a,b){if(a.lat===null||a.lng===null)return 1e15;const r=6371000,p=Math.PI/180,d1=(a.lat-b.lat)*p,d2=(a.lng-b.lng)*p,x=d2*Math.cos((a.lat+b.lat)*p/2),y=d1;return r*Math.sqrt(x*x+y*y)}
+function kvExtractPhotos(json,pos){const candidates=[];for(const arr of kvDeepArrays(json)){for(const item of arr){const p=kvNormalizePhoto(item);if(p)candidates.push(p)}}const root=kvNormalizePhoto(json);if(root)candidates.push(root);const unique=[...new Map(candidates.map(p=>[p.id,p])).values()];unique.sort((a,b)=>kvDistance(a,pos)-kvDistance(b,pos));return unique}
+async function kvFetchPhoto(pos){const q=new URLSearchParams({lat:pos.lat.toFixed(7),lng:pos.lng.toFixed(7),radius:String(KV_RADIUS),zoomLevel:'18',join:'sequence',orderBy:'id',orderDirection:'desc'});const url='https://api.openstreetcam.org/2.0/photo/?'+q;const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw new Error('KartaView HTTP '+r.status);const json=await r.json();const photos=kvExtractPhotos(json,pos);if(!photos.length)throw new Error(KV_RADIUS+' metre yakınında KartaView görüntüsü bulunamadı');return photos.find(p=>p.id!==kvLastPhotoId)||photos[0]}
+function kvSetPosition(pos,heading,force=false){if(pos)kvLastPosition={lat:Number(pos.lat),lng:Number(pos.lng)};if(Number.isFinite(heading))kvLastHeading=heading;$('kvArrow').style.transform='rotate('+kvLastHeading+'deg)';if(!kvOpen||!kvLastPosition)return;const now=Date.now();if(!force&&(kvBusy||now-kvLastRequest<KV_UPDATE_MS))return;kvLastRequest=now;kvBusy=true;$('kvStatus').textContent='Yakındaki KartaView fotoğrafı aranıyor…';kvFetchPhoto(kvLastPosition).then(photo=>{const img=$('kvImage');img.onload=()=>{$('kvCamera').classList.add('has-image');$('kvStatus').textContent='Görüntü güncellendi';kvBusy=false};img.onerror=()=>{$('kvStatus').textContent='Fotoğraf yüklenemedi';kvBusy=false};img.referrerPolicy='no-referrer';img.src=photo.url;kvLastPhotoId=photo.id;const d=Math.round(kvDistance(photo,kvLastPosition));$('kvInfo').textContent='KartaView · yaklaşık '+d+' m uzakta'}).catch(e=>{$('kvCamera').classList.remove('has-image');$('kvEmpty').textContent=e.message;$('kvStatus').textContent='Görüntü bulunamadı';kvBusy=false})}
+function kvToggle(){kvOpen=!kvOpen;$('kvPanel').classList.toggle('open',kvOpen);$('kvOpenBtn').textContent=kvOpen?'✕ Sürücü Görünümünü Kapat':'🚌 Ücretsiz Sürücü Görünümünü Aç';$('kvRefreshBtn').hidden=!kvOpen;if(kvOpen)kvSetPosition(kvLastPosition,kvLastHeading,true)}
+
 const timetable={
  weekday:[
   {dir:'BU1',n:1,BU1:'07:55',FREN:'07:59',BU4:'08:04'},
@@ -160,8 +179,30 @@ function initMap(){
  vehicleMarker=L.marker([places.BU1.lat,places.BU1.lng],{icon:L.divIcon({className:'vehicle-marker',html:svg,iconSize:[66,38],iconAnchor:[33,19]}),zIndexOffset:1000}).addTo(map);
  map.fitBounds(L.latLngBounds(Object.values(places).map(v=>[v.lat,v.lng])).pad(.2));mapReady=true;loadRoutes()
 }
-async function getRoute(a,b){const key=a+'-'+b;if(routePaths[key])return routePaths[key];const A=places[a],B=places[b];try{const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;const r=await fetch(url);if(!r.ok)throw new Error('OSRM');const j=await r.json();routePaths[key]=j.routes[0].geometry.coordinates.map(c=>L.latLng(c[1],c[0]))}catch(e){routePaths[key]=[L.latLng(A.lat,A.lng),L.latLng(B.lat,B.lng)]}return routePaths[key]}
-async function loadRoutes(){const segments=[['BU1','FREN'],['FREN','BU4'],['BU4','BU2'],['BU2','BU4'],['BU4','FREN'],['FREN','BU1']];for(const [a,b] of segments){const path=await getRoute(a,b);L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map)}$('mapStatus').textContent='Güzergâh yüklendi · konum tarife saatlerine göre tahmin edilir';const now=current();if(now!==null)updateVehicle(now,getServiceState(now))}
+async function getRoute(a,b){
+ const key=a+'-'+b;if(routePaths[key])return routePaths[key];
+ const reverseKey=b+'-'+a;
+ if(routePaths[reverseKey]&&routePaths[reverseKey].length>2){routePaths[key]=[...routePaths[reverseKey]].reverse();return routePaths[key]}
+ const A=places[a],B=places[b];
+ try{
+  const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;
+  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('OSRM');
+  const j=await r.json();const coords=j&&j.routes&&j.routes[0]&&j.routes[0].geometry&&j.routes[0].geometry.coordinates;
+  if(!Array.isArray(coords)||coords.length<3)throw new Error('Rota geometrisi yok');
+  routePaths[key]=coords.map(c=>L.latLng(c[1],c[0]));
+ }catch(e){
+  console.warn('Rota alınamadı:',key,e);
+  routePaths[key]=null;
+ }
+ return routePaths[key]
+}
+async function loadRoutes(){
+ const segments=[['BU1','FREN'],['FREN','BU4'],['BU4','BU2'],['BU2','BU4'],['BU4','FREN'],['FREN','BU1']];
+ let loaded=0;
+ for(const [a,b] of segments){const path=await getRoute(a,b);if(path&&path.length>2){L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map);loaded++}}
+ $('mapStatus').textContent=loaded===segments.length?'Güzergâh yüklendi · araç çizili rota üzerinde hareket eder':'Güzergâh kısmen yüklendi · araç yalnızca alınabilen rota üzerinde hareket eder';
+ const now=current();if(now!==null)updateVehicle(now,getServiceState(now))
+}
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
  if(!mapReady||!vehicleMarker)return;
@@ -171,17 +212,19 @@ function updateVehicle(now,serviceState){
   for(let i=0;i<active.cp.length-1;i++){
    const a=active.cp[i],b=active.cp[i+1];
    if(now>=a.time&&now<=b.time){
-    const path=routePaths[a.code+'-'+b.code]||[L.latLng(places[a.code].lat,places[a.code].lng),L.latLng(places[b.code].lat,places[b.code].lng)];
+    const path=routePaths[a.code+'-'+b.code];
+    if(!path||path.length<3){vehicleMarker.setLatLng([places[a.code].lat,places[a.code].lng]);$('mapStatus').textContent=`Sefer #${active.trip.n} · ${a.code==='FREN'?'Bosch Fren':a.code} noktasında · yol rotası bekleniyor`;return}
     const duration=Math.max(1,b.time-a.time);
     const progress=Math.max(0,Math.min(1,(now-a.time)/duration));
-    vehicleMarker.setLatLng(pointAlong(path,progress));
+    const vehiclePoint=pointAlong(path,progress);vehicleMarker.setLatLng(vehiclePoint);
+    const lookAhead=pointAlong(path,Math.min(1,progress+0.015));kvSetPosition(vehiclePoint,kvBearing(vehiclePoint,lookAhead));
     $('mapStatus').textContent=`Sefer #${active.trip.n} · Hareket halinde · ${a.code==='FREN'?'Bosch Fren':a.code} → ${b.code==='FREN'?'Bosch Fren':b.code}`;
     return;
    }
   }
  }
  const target=upcoming?upcoming.cp[0]:last?last.cp[last.cp.length-1]:{code:'BU1'},v=places[target.code];
- vehicleMarker.setLatLng([v.lat,v.lng]);
+ vehicleMarker.setLatLng([v.lat,v.lng]);kvSetPosition({lat:v.lat,lng:v.lng},kvLastHeading);
  $('mapStatus').textContent=upcoming?`Sefer #${upcoming.trip.n} bekliyor · ${target.code==='FREN'?'Bosch Fren':target.code} · ${fmt(target.time)}`:'Bugünkü bilinen tarife hareketleri tamamlandı';
 }
 let timeSyncBusy=false;
@@ -206,6 +249,7 @@ async function syncTime(){
 }
 $('factories').addEventListener('click',e=>{const b=e.target.closest('button[data-factory]');if(!b)return;factory=b.dataset.factory;document.querySelectorAll('[data-factory]').forEach(x=>x.classList.toggle('active',x===b));render();if(mapReady)map.setView([places[factory].lat,places[factory].lng],15)});
 document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{day=b.dataset.day;dayWasChosen=true;document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x===b));render()}));
+$('kvOpenBtn').addEventListener('click',kvToggle);$('kvRefreshBtn').addEventListener('click',()=>kvSetPosition(kvLastPosition,kvLastHeading,true));
 render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},10000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},60000);
 
 
