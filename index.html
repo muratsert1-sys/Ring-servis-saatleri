@@ -208,49 +208,53 @@ function updateVehicle(now,serviceState){
  $('mapStatus').textContent=upcoming?`Sefer #${upcoming.trip.n} bekliyor · ${target.code==='FREN'?'Bosch Fren':target.code} · ${fmt(target.time)}`:'Bugünkü bilinen tarife hareketleri tamamlandı';
 }
 let timeSyncBusy=false;
-const TIME_TIMEOUT_MS=2800;
-function parseTimeApi(j){
- const v=j.dateTime;if(!v)return NaN;
- return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(v)?v:v+'Z');
+const TIME_FETCH_TIMEOUT=9000;
+const TIME_RESYNC_MS=10*60*1000;
+function parseInternetTime(j){
+ const raw=j.utc_datetime||j.datetime||j.dateTime;
+ if(!raw)return NaN;
+ if(j.utc_datetime)return Date.parse(j.utc_datetime);
+ if(j.datetime&&(/[zZ]|[+-]\d\d:\d\d$/.test(j.datetime)))return Date.parse(j.datetime);
+ if(j.dateTime)return Date.parse(j.dateTime+'Z');
+ return Date.parse(raw);
 }
-function parseWorldTime(j){return Date.parse(j.utc_datetime||j.datetime)}
-async function fetchInternetTime(url,parser,timeoutMs=TIME_TIMEOUT_MS){
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeoutMs),started=performance.now();
+async function fetchTimeSource(url){
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),TIME_FETCH_TIMEOUT);
+ const t0=performance.now();
  try{
-  const r=await fetch(url,{cache:'no-store',signal:c.signal});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const ts=parser(await r.json());
-  if(!Number.isFinite(ts))throw new Error('Geçersiz saat');
-  const ended=performance.now();
-  return {ts:ts+(ended-started)/2,perf:ended};
+  const r=await fetch(url,{cache:'no-store',signal:ctrl.signal,headers:{Accept:'application/json'}});
+  if(!r.ok)throw new Error(String(r.status));
+  const remote=parseInternetTime(await r.json());
+  if(!Number.isFinite(remote))throw new Error('invalid time');
+  const t1=performance.now();
+  return {time:remote+(t1-t0)/2,perf:t1};
  }finally{clearTimeout(timer)}
-}
-function firstValidTime(tasks){
- return new Promise((resolve,reject)=>{
-  let pending=tasks.length,lastError=new Error('Saat sunucularına ulaşılamadı');
-  for(const task of tasks)task().then(resolve).catch(e=>{lastError=e;if(--pending===0)reject(lastError)})
- })
 }
 async function syncTime(){
  if(timeSyncBusy)return;timeSyncBusy=true;
- $('sync').textContent=serverNow===null?'İnternet saati alınıyor…':'İnternet saati yenileniyor…';
+ if(serverNow===null)$('sync').textContent='İnternet saati alınıyor…';
  try{
-  const r=await firstValidTime([
-   ()=>fetchInternetTime('https://timeapi.io/api/Time/current/zone?timeZone=UTC',parseTimeApi),
-   ()=>fetchInternetTime('https://worldtimeapi.org/api/timezone/Europe/Istanbul',parseWorldTime),
-   ()=>fetchInternetTime('https://worldtimeapi.org/api/timezone/Etc/UTC',parseWorldTime)
-  ]);
-  serverNow=r.ts;serverPerf=r.perf;
+  let result=null,lastError=null;
+  const sources=[
+   'https://worldtimeapi.org/api/timezone/Europe/Istanbul',
+   'https://timeapi.io/api/Time/current/zone?timeZone=UTC'
+  ];
+  for(const url of sources){
+   try{result=await fetchTimeSource(url);break}catch(e){lastError=e}
+  }
+  if(!result)throw lastError||new Error('internet time unavailable');
+  serverNow=result.time;serverPerf=result.perf;
   if(!dayWasChosen){day=weekdayName(serverNow)==='Saturday'?'saturday':'weekday';document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x.dataset.day===day))}
   $('sync').textContent='İnternet saati senkronize';render();
  }catch(e){
-  $('sync').textContent=serverNow===null?'İnternet saati alınamadı · 4 sn sonra tekrar denenecek':'İnternet saati korunuyor · bağlantı bekleniyor';
-  if(serverNow!==null)render();
+  if(serverNow===null)$('sync').textContent='İnternet saati bekleniyor…';
+  else $('sync').textContent='İnternet saati aktif · yeniden senkronizasyon bekliyor';
  }finally{timeSyncBusy=false}
 }
 $('factories').addEventListener('click',e=>{const b=e.target.closest('button[data-factory]');if(!b)return;factory=b.dataset.factory;document.querySelectorAll('[data-factory]').forEach(x=>x.classList.toggle('active',x===b));render();if(mapReady)map.setView([places[factory].lat,places[factory].lng],15)});
 document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{day=b.dataset.day;dayWasChosen=true;document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x===b));render()}));
-render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},4000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},120000);
+render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},15000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},TIME_RESYNC_MS);
 
 
 // --- Ring / Yemek menusu entegrasyonu ---
