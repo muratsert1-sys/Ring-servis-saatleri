@@ -160,19 +160,24 @@ function initMap(){
  vehicleMarker=L.marker([places.BU1.lat,places.BU1.lng],{icon:L.divIcon({className:'vehicle-marker',html:svg,iconSize:[66,38],iconAnchor:[33,19]}),zIndexOffset:1000}).addTo(map);
  map.fitBounds(L.latLngBounds(Object.values(places).map(v=>[v.lat,v.lng])).pad(.2));mapReady=true;loadRoutes()
 }
-// Ring route rules: road names are in the required driving order.
-const ringRoadRules={
- 'BU1-FREN':['Yeşil Cadde','5. Sokak','Sarı Cadde'],
- 'FREN-BU4':['Turkuaz Cadde','Eflatun Cadde'],
- 'BU4-BU2':['Eflatun Cadde'],
- 'BU1-BU2':['Yeşil Cadde','5. Sokak','3. Sokak','Kırmızı Cadde','Turkuaz Cadde','Eflatun Cadde'],
- 'BU2-BU1':['Eflatun Cadde','Turkuaz Cadde','Kırmızı Cadde','3. Sokak','5. Sokak','Yeşil Cadde']
+// Ring servis güzergâhları: Murat'ın belirlediği cadde sırası esas alınır.
+// OSRM alternatifleri bu sırayı takip etmiyorsa aday rota kabul edilmez.
+const permittedRoads=['eflatun cadde','kirmizi cadde','3 sokak','5 sokak','yesil cadde','sari cadde','turkuaz cadde'];
+const routeSpecs={
+ 'BU1-FREN':['yesil cadde','5 sokak','sari cadde'],
+ 'FREN-BU1':['sari cadde','5 sokak','yesil cadde'],
+ 'FREN-BU4':['turkuaz cadde','eflatun cadde'],
+ 'BU4-FREN':['eflatun cadde','turkuaz cadde'],
+ 'BU4-BU2':['eflatun cadde'],
+ 'BU2-BU4':['eflatun cadde'],
+ 'BU1-BU2':['yesil cadde','5 sokak','3 sokak','kirmizi cadde','turkuaz cadde','eflatun cadde'],
+ 'BU2-BU1':['eflatun cadde','turkuaz cadde','kirmizi cadde','3 sokak','5 sokak','yesil cadde'],
+ // Tarifede Bosch Fren ara durağı bulunmayan geçişlerde aynı yol sırasını koru.
+ 'BU1-BU4':['yesil cadde','5 sokak','sari cadde','turkuaz cadde','eflatun cadde'],
+ 'BU4-BU1':['eflatun cadde','turkuaz cadde','sari cadde','5 sokak','yesil cadde'],
+ 'FREN-BU2':['turkuaz cadde','eflatun cadde'],
+ 'BU2-FREN':['eflatun cadde','turkuaz cadde']
 };
-// Return legs are reverse paths of their outward legs unless explicitly specified.
-for(const [key,roads] of Object.entries({...ringRoadRules})){
- const [a,b]=key.split('-'),reverse=b+'-'+a;
- if(!ringRoadRules[reverse])ringRoadRules[reverse]=[...roads].reverse();
-}
 function normalizeRoad(name){
  return String(name||'').toLocaleLowerCase('tr-TR')
   .replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u')
@@ -180,81 +185,49 @@ function normalizeRoad(name){
   .replace(/\b(sokagi|sok|sk)\b/g,'sokak')
   .replace(/\./g,'').replace(/\s+/g,' ').trim();
 }
-const roadMatch=(a,b)=>normalizeRoad(a)===normalizeRoad(b);
-let streetGraphPromise=null;
-async function getStreetGraph(){
- if(streetGraphPromise)return streetGraphPromise;
- streetGraphPromise=(async()=>{
-  // OSM road centerlines near the four stops. No manually guessed GPS coordinates.
-  const south=Math.min(...Object.values(places).map(p=>p.lat))-.012;
-  const north=Math.max(...Object.values(places).map(p=>p.lat))+.012;
-  const west=Math.min(...Object.values(places).map(p=>p.lng))-.018;
-  const east=Math.max(...Object.values(places).map(p=>p.lng))+.018;
-  const query=`[out:json][timeout:25];way["highway"]["name"](${south},${west},${north},${east});out geom;`;
-  const endpoints=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter'];
-  let lastError;
-  for(const endpoint of endpoints){
-   try{
-    const response=await fetch(endpoint+'?data='+encodeURIComponent(query));
-    if(!response.ok)throw new Error('Overpass HTTP '+response.status);
-    const data=await response.json();
-    return (data.elements||[]).filter(w=>w.type==='way'&&w.geometry?.length>1)
-     .map(w=>({name:normalizeRoad(w.tags?.name),geometry:w.geometry}));
-   }catch(e){lastError=e;}
-  }
-  throw lastError||new Error('Yol verisi alınamadı');
- })();
- try{return await streetGraphPromise}catch(e){streetGraphPromise=null;throw e}
+function permittedRoad(name){
+ const n=normalizeRoad(name);
+ if(!n)return true; // İsimsiz kısa kavşak bağlantıları.
+ return permittedRoads.some(road=>n===road || n.startsWith(road+' '));
 }
-function geoMeters(a,b){
- const rad=Math.PI/180;
- const dy=(a.lat-b.lat)*111195,dx=(a.lon-b.lon)*111195*Math.cos((a.lat+b.lat)/2*rad);
- return Math.hypot(dx,dy);
-}
-function junctionWaypoint(roads,nameA,nameB){
- const first=roads.filter(w=>roadMatch(w.name,nameA));
- const second=roads.filter(w=>roadMatch(w.name,nameB));
- if(!first.length||!second.length)throw new Error('Haritada cadde bulunamadı: '+nameA+' / '+nameB);
- let best=null;
- for(const a of first)for(const b of second){
-  for(const x of a.geometry)for(const y of b.geometry){
-   const d=geoMeters({lat:x.lat,lon:x.lon},{lat:y.lat,lon:y.lon});
-   if(!best||d<best.distance)best={lat:(x.lat+y.lat)/2,lon:(x.lon+y.lon)/2,distance:d};
-  }
- }
- if(!best||best.distance>45)throw new Error('Cadde bağlantısı doğrulanamadı: '+nameA+' → '+nameB);
- return best;
-}
-function routeMatches(route,required){
+function scoreCandidate(route,a,b){
  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
- const names=steps.map(s=>normalizeRoad(s.name)).filter(Boolean);
- if(names.some(n=>n.includes('turuncu')))return false;
- // All specified streets must appear in their requested order.
- let index=0;
- for(const name of names){if(index<required.length&&roadMatch(name,required[index]))index++;}
- return index===required.length;
+ if(!steps.length)return null;
+ const named=steps.map(step=>normalizeRoad(step.name)).filter(Boolean);
+ if(named.some(road=>!permittedRoad(road)))return null;
+ const used=new Set(named);
+ const expected=routeSpecs[a+'-'+b];
+ if(expected){
+  // Aynı caddenin art arda gelen OSRM adımlarını tek kayıt say.
+  const compact=named.filter((road,i)=>i===0||road!==named[i-1]);
+  let cursor=0;
+  for(const wanted of expected){
+   const found=compact.findIndex((road,i)=>i>=cursor&&(road===wanted||road.startsWith(wanted+' ')));
+   if(found<0)return null;
+   cursor=found+1;
+  }
+  return 100000000+used.size*100000-(route.duration||0);
+ }
+ // Açıkça tarif edilmemiş bağlantılarda da yalnızca onaylı caddeleri kullan.
+ return used.size*100000-(route.duration||0);
 }
 async function getRoute(a,b){
  const key=a+'-'+b;
  if(Object.prototype.hasOwnProperty.call(routePaths,key))return routePaths[key];
- const required=ringRoadRules[key];
- if(!required){console.warn('Tanımlanmamış güzergah:',key);routePaths[key]=null;return null;}
+ const A=places[a],B=places[b];
  try{
-  const roads=await getStreetGraph();
-  const via=[];
-  for(let i=0;i<required.length-1;i++)via.push(junctionWaypoint(roads,required[i],required[i+1]));
-  const points=[{lat:places[a].lat,lon:places[a].lng},...via,{lat:places[b].lat,lon:places[b].lng}];
-  const coords=points.map(p=>p.lon+','+p.lat).join(';');
-  const url=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&continue_straight=true`;
+  const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&steps=true&alternatives=3`;
   const response=await fetch(url,{cache:'no-store'});
   if(!response.ok)throw new Error('OSRM HTTP '+response.status);
   const data=await response.json();
-  const route=(data.routes||[]).find(r=>routeMatches(r,required));
-  if(!route||!Array.isArray(route.geometry?.coordinates)||route.geometry.coordinates.length<3)
-   throw new Error('İstenen cadde sırasına uygun doğrulanmış rota bulunamadı');
-  routePaths[key]=route.geometry.coordinates.map(c=>L.latLng(c[1],c[0]));
- }catch(e){
-  console.warn('Ring güzergahı doğrulanamadı:',key,e);
+  const candidates=(data.routes||[]).map(route=>({route,score:scoreCandidate(route,a,b)}))
+   .filter(x=>x.score!==null).sort((x,y)=>y.score-x.score);
+  const selected=candidates[0]?.route;
+  const coords=selected?.geometry?.coordinates;
+  if(!Array.isArray(coords)||coords.length<3)throw new Error('İzin verilen caddelerle doğrulanmış rota bulunamadı');
+  routePaths[key]=coords.map(c=>L.latLng(c[1],c[0]));
+ }catch(error){
+  console.warn('Güzergah doğrulanamadı:',key,error);
   routePaths[key]=null;
  }
  return routePaths[key];
@@ -284,7 +257,7 @@ async function loadRoutes(){
   const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
  }));
  const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
- if(!loaded)$('mapStatus').textContent='Belirlenen cadde sırasına uygun rota doğrulanamadı';
+ if(!loaded)$('mapStatus').textContent='İzin verilen yollarda doğrulanmış rota bulunamadı';
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
@@ -293,7 +266,7 @@ function updateVehicle(now,serviceState){
  const setStop=(code,text)=>{const v=places[code];vehicleMarker.setLatLng([v.lat,v.lng]);$('mapStatus').textContent=text};
  const move=(a,b,start,end,label)=>{
   const path=routePaths[a+'-'+b];
-  if(!path||path.length<3){setStop(a,label+' · Cadde sırasına uygun rota bulunamadı');return}
+  if(!path||path.length<3){setStop(a,label+' · İzin verilen yollarda rota bulunamadı');return}
   const progress=Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
   vehicleMarker.setLatLng(pointAlong(path,progress));$('mapStatus').textContent=label;
  };
