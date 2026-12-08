@@ -195,68 +195,39 @@ function scoreCandidate(route,a,b){
  const names=steps.map(step=>normalizeRoad(step.name)).filter(Boolean);
  const expected=routeSpecs[a+'-'+b];
  if(!expected||!names.length||names.some(n=>n.includes('turuncu')))return null;
+ // Required street names must occur in order, without unrelated named roads.
  let position=0;
  for(const road of names){
   if(road===expected[position]||road.startsWith(expected[position]+' '))continue;
-  if(position+1<expected.length&&(road===expected[position+1]||road.startsWith(expected[position+1]+' '))){position++;continue;}
-  // Short connector names can appear between the approved roads.
-  if(!permittedRoad(road))return null;
+  if(position+1<expected.length && (road===expected[position+1]||road.startsWith(expected[position+1]+' '))){position++;continue;}
+  return null;
  }
  return position===expected.length-1 ? -(route.duration||0) : null;
 }
-// Look up actual intersections between consecutive required roads.
-let junctionDataPromise=null;
-async function junctionData(){
- if(!junctionDataPromise)junctionDataPromise=(async()=>{
-  const bbox='40.219,28.925,40.263,28.983';
-  const query=`[out:json][timeout:25];way["highway"]["name"](${bbox});out geom;`;
-  const endpoints=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter'];
-  for(const endpoint of endpoints){
-   try{
-    const r=await fetch(endpoint+'?data='+encodeURIComponent(query));
-    if(!r.ok)continue;
-    const data=await r.json();
-    return data.elements.filter(w=>w.type==='way'&&w.geometry?.length>1).map(w=>({name:normalizeRoad(w.tags?.name),points:w.geometry}));
-   }catch(e){console.warn('Cadde verisi servisi:',e)}
-  }
-  throw new Error('Cadde bağlantıları alınamadı');
- })();
- try{return await junctionDataPromise}catch(e){junctionDataPromise=null;throw e}
-}
-function streetJunction(ways,first,second){
- const aa=ways.filter(w=>w.name===first),bb=ways.filter(w=>w.name===second);
- let best=null;
- for(const a of aa)for(const b of bb)for(const x of a.points)for(const y of b.points){
-  const meters=Math.hypot((x.lat-y.lat)*111200,(x.lon-y.lon)*85000);
-  if(!best||meters<best.meters)best={lat:(x.lat+y.lat)/2,lon:(x.lon+y.lon)/2,meters};
- }
- if(!best||best.meters>35)throw new Error('Cadde kavşağı doğrulanamadı: '+first+' / '+second);
- return best;
-}
+// Route quality is tracked separately from the geometry used for animation.
+const routeQuality={};
 async function getRoute(a,b){
  const key=a+'-'+b;
  if(Object.prototype.hasOwnProperty.call(routePaths,key))return routePaths[key];
- const expected=routeSpecs[key];
- if(!expected){routePaths[key]=null;return null}
  const A=places[a],B=places[b];
  try{
-  let via=[];
-  if(expected.length>1){
-   const ways=await junctionData();
-   for(let i=0;i<expected.length-1;i++)via.push(streetJunction(ways,expected[i],expected[i+1]));
-  }
-  const points=[{lon:A.lng,lat:A.lat},...via,{lon:B.lng,lat:B.lat}];
-  const positions=points.map(p=>p.lon+','+p.lat).join(';');
-  const url=`https://router.project-osrm.org/route/v1/driving/${positions}?overview=full&geometries=geojson&steps=true&alternatives=false`;
+  const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&steps=true&alternatives=3`;
   const response=await fetch(url,{cache:'no-store'});
   if(!response.ok)throw new Error('OSRM HTTP '+response.status);
   const data=await response.json();
-  const selected=(data.routes||[]).find(r=>scoreCandidate(r,a,b)!==null);
-  const coords=selected?.geometry?.coordinates;
-  if(!Array.isArray(coords)||coords.length<3)throw new Error('İstenen cadde sırası doğrulanamadı');
-  routePaths[key]=coords.map(c=>L.latLng(c[1],c[0]));
+  const routes=(data.routes||[]).filter(r=>Array.isArray(r.geometry?.coordinates)&&r.geometry.coordinates.length>2);
+  const nonOrange=routes.filter(r=>!(r.legs||[]).flatMap(l=>l.steps||[])
+   .some(step=>normalizeRoad(step.name).includes('turuncu')));
+  // Prefer a street-order verified route. If unavailable, use a clearly marked
+  // provisional non-orange road geometry rather than freezing the vehicle.
+  const verified=nonOrange.find(r=>scoreCandidate(r,a,b)!==null);
+  const selected=verified||nonOrange[0];
+  if(!selected)throw new Error('Turuncu Cadde içermeyen sürüş rotası bulunamadı');
+  routeQuality[key]=verified?'verified':'provisional';
+  routePaths[key]=selected.geometry.coordinates.map(c=>L.latLng(c[1],c[0]));
  }catch(error){
-  console.warn('Güzergâh doğrulanamadı:',key,error);
+  console.warn('Güzergâh alınamadı:',key,error);
+  routeQuality[key]='unavailable';
   routePaths[key]=null;
  }
  return routePaths[key];
@@ -316,9 +287,10 @@ async function loadRoutes(){
   if(path && path.length>2){
 
    L.polyline(path,{
-    color:'#087db8',
+    color:routeQuality[a+'-'+b]==='verified'?'#087db8':'#6a86a3',
     weight:4,
-    opacity:.72
+    opacity:.72,
+    dashArray:routeQuality[a+'-'+b]==='verified'?null:'8 7'
    }).addTo(map);
 
    loaded++;
@@ -338,7 +310,7 @@ async function loadRoutes(){
 
  if(loaded){
   $('mapStatus').textContent=
-   `Güzergâhlar hazır · ${loaded} hat çizildi`+
+   `Güzergâhlar yüklendi · ${loaded} hat (kesik çizgiler tahmini)`+
    (failed ? ` · ${failed} hat bulunamadı` : '');
  }else{
   $('mapStatus').textContent=
@@ -354,7 +326,7 @@ function updateVehicle(now,serviceState){
   const path=routePaths[a+'-'+b];
   if(!path||path.length<3){setStop(a,label+' · İzin verilen yollarda rota bulunamadı');return}
   const progress=Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
-  vehicleMarker.setLatLng(pointAlong(path,progress));$('mapStatus').textContent=label;
+  vehicleMarker.setLatLng(pointAlong(path,progress));$('mapStatus').textContent=label+(routeQuality[a+'-'+b]==='provisional'?' · Tahmini yol (cadde sırası doğrulanmadı)':'');
  };
  for(let i=0;i<chain.length;i++){
   const item=chain[i],cp=item.cp;
