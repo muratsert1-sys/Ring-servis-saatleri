@@ -163,7 +163,7 @@ function initMap(){
 async function getRoute(a,b){
  const key=a+'-'+b;if(routePaths[key])return routePaths[key];
  const reverseKey=b+'-'+a;
- if(routePaths[reverseKey]&&routePaths[reverseKey].length>2){routePaths[key]=[...routePaths[reverseKey]].reverse();return routePaths[key]}
+ // Yonlu yollarda ters guzergah ayni olmayabilir; her yon ayri sorgulanir.
  const A=places[a],B=places[b];
  try{
   const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;
@@ -178,11 +178,23 @@ async function getRoute(a,b){
  return routePaths[key]
 }
 async function loadRoutes(){
- const segments=[['BU1','FREN'],['FREN','BU4'],['BU4','BU2'],['BU2','BU4'],['BU4','FREN'],['FREN','BU1']];
+ // Tarifede gercekten ardisik olan durak ciftlerinin tamamini hazirla.
+ // Onceki sabit liste BU1-BU4 ve BU2-FREN gibi seferleri atliyordu.
+ const segments=new Map();
+ for(const trips of Object.values(timetable))for(const trip of trips){
+  const codes=routeOrders[trip.dir].filter(code=>trip[code]);
+  for(let i=0;i<codes.length-1;i++){
+   const a=codes[i],b=codes[i+1];segments.set(a+'-'+b,[a,b]);
+  }
+ }
  let loaded=0;
- for(const [a,b] of segments){const path=await getRoute(a,b);if(path&&path.length>2){L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map);loaded++}}
- $('mapStatus').textContent=loaded===segments.length?'Güzergâh yüklendi · araç çizili rota üzerinde hareket eder':'Güzergâh kısmen yüklendi · araç yalnızca alınabilen rota üzerinde hareket eder';
- const now=current();if(now!==null)updateVehicle(now,getServiceState(now))
+ await Promise.all([...segments.values()].map(async ([a,b])=>{
+  const path=await getRoute(a,b);
+  if(path&&path.length>2){L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map);loaded++}
+  const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
+ }));
+ $('mapStatus').textContent=loaded===segments.size?'Guzergahlar yuklendi':'Bazi yol guzergahlari alinamadi; arac bu bolumlerde durakta bekletilir';
+ const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
