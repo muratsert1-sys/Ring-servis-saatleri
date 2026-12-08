@@ -160,22 +160,54 @@ function initMap(){
  vehicleMarker=L.marker([places.BU1.lat,places.BU1.lng],{icon:L.divIcon({className:'vehicle-marker',html:svg,iconSize:[66,38],iconAnchor:[33,19]}),zIndexOffset:1000}).addTo(map);
  map.fitBounds(L.latLngBounds(Object.values(places).map(v=>[v.lat,v.lng])).pad(.2));mapReady=true;loadRoutes()
 }
+// Only these named roads may be used for the ring vehicle's displayed route.
+// OSRM does not support a street-name exclusion parameter, so every returned
+// candidate is checked against its turn-by-turn street names before use.
+const permittedRoads=['eflatun cadde','kirmizi cadde','3 sokak','5 sokak','yesil cadde'];
+function normalizeRoad(name){
+ return String(name||'').toLocaleLowerCase('tr-TR')
+  .replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u')
+  .replace(/ö/g,'o').replace(/ç/g,'c').replace(/\b(caddesi|cad|cd)\b/g,'cadde')
+  .replace(/\b(sokagi|sok|sk)\b/g,'sokak')
+  .replace(/\./g,'').replace(/\s+/g,' ').trim();
+}
+function permittedRoad(name){
+ const n=normalizeRoad(name);
+ if(!n)return true; // Unnamed short junction connectors.
+ return permittedRoads.some(road=>n===road || n.startsWith(road+' '));
+}
+function scoreCandidate(route){
+ const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
+ if(!steps.length)return null; // Never accept a route without street details.
+ const used=new Set();
+ for(const step of steps){
+  const road=normalizeRoad(step.name);
+  if(!permittedRoad(road))return null;
+  if(road)used.add(road);
+ }
+ // Prefer more of the approved roads, then shorter travel time.
+ return used.size*100000-(route.duration||0);
+}
 async function getRoute(a,b){
- const key=a+'-'+b;if(routePaths[key])return routePaths[key];
- const reverseKey=b+'-'+a;
- // Each driving direction must be routed independently.
+ const key=a+'-'+b;
+ if(Object.prototype.hasOwnProperty.call(routePaths,key))return routePaths[key];
  const A=places[a],B=places[b];
  try{
-  const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;
-  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('OSRM');
-  const j=await r.json();const coords=j&&j.routes&&j.routes[0]&&j.routes[0].geometry&&j.routes[0].geometry.coordinates;
-  if(!Array.isArray(coords)||coords.length<3)throw new Error('Rota geometrisi yok');
+  const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&steps=true&alternatives=3`;
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw new Error('OSRM HTTP '+response.status);
+  const data=await response.json();
+  const candidates=(data.routes||[]).map(route=>({route,score:scoreCandidate(route)}))
+   .filter(x=>x.score!==null).sort((x,y)=>y.score-x.score);
+  const selected=candidates[0]?.route;
+  const coords=selected?.geometry?.coordinates;
+  if(!Array.isArray(coords)||coords.length<3)throw new Error('İzin verilen caddelerle doğrulanmış rota bulunamadı');
   routePaths[key]=coords.map(c=>L.latLng(c[1],c[0]));
- }catch(e){
-  console.warn('Rota alınamadı:',key,e);
+ }catch(error){
+  console.warn('Güzergah doğrulanamadı:',key,error);
   routePaths[key]=null;
  }
- return routePaths[key]
+ return routePaths[key];
 }
 function dailyTripChain(base){
  return selectedTrips().map(trip=>({trip,cp:checkpoints(trip,base)}))
@@ -202,7 +234,7 @@ async function loadRoutes(){
   const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
  }));
  const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
- if(!loaded)$('mapStatus').textContent='Yol rotalari alinamadi';
+ if(!loaded)$('mapStatus').textContent='İzin verilen yollarda doğrulanmış rota bulunamadı';
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
@@ -211,7 +243,7 @@ function updateVehicle(now,serviceState){
  const setStop=(code,text)=>{const v=places[code];vehicleMarker.setLatLng([v.lat,v.lng]);$('mapStatus').textContent=text};
  const move=(a,b,start,end,label)=>{
   const path=routePaths[a+'-'+b];
-  if(!path||path.length<3){setStop(a,label+' · Yol rotasi bekleniyor');return}
+  if(!path||path.length<3){setStop(a,label+' · İzin verilen yollarda rota bulunamadı');return}
   const progress=Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
   vehicleMarker.setLatLng(pointAlong(path,progress));$('mapStatus').textContent=label;
  };
