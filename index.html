@@ -192,30 +192,17 @@ function permittedRoad(name){
 }
 function scoreCandidate(route,a,b){
  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
- const named=steps.map(step=>normalizeRoad(step.name)).filter(Boolean);
-
- // Aynı caddenin art arda gelen adımlarını birleştir.
- const compact=named.filter((road,i)=>i===0||road!==named[i-1]);
-
- const expected=routeSpecs[a+'-'+b]||[];
- let cursor=0;
- let matched=0;
-
- // Beklenen cadde sırasına uyanları say.
- // Eşleşmeyen veya isimsiz yollar yüzünden rotayı tamamen reddetme.
- for(const wanted of expected){
-  const found=compact.findIndex((road,i)=>
-   i>=cursor && (road===wanted || road.startsWith(wanted+' '))
-  );
-
-  if(found>=0){
-   matched++;
-   cursor=found+1;
-  }
+ const names=steps.map(step=>normalizeRoad(step.name)).filter(Boolean);
+ const expected=routeSpecs[a+'-'+b];
+ if(!expected||!names.length||names.some(n=>n.includes('turuncu')))return null;
+ // Required street names must occur in order, without unrelated named roads.
+ let position=0;
+ for(const road of names){
+  if(road===expected[position]||road.startsWith(expected[position]+' '))continue;
+  if(position+1<expected.length && (road===expected[position+1]||road.startsWith(expected[position+1]+' '))){position++;continue;}
+  return null;
  }
-
- // Önce cadde sırası eşleşmesi, eşitlikte daha kısa rota.
- return matched*1000000-(route.duration||0);
+ return position===expected.length-1 ? -(route.duration||0) : null;
 }
 async function getRoute(a,b){
  const key=a+'-'+b;
@@ -230,7 +217,7 @@ async function getRoute(a,b){
    .filter(x=>x.score!==null).sort((x,y)=>y.score-x.score);
   const selected=candidates[0]?.route;
   const coords=selected?.geometry?.coordinates;
-  if(!Array.isArray(coords)||coords.length<3)throw new Error('İzin verilen caddelerle doğrulanmış rota bulunamadı');
+  if(!selected||!Array.isArray(coords)||coords.length<3)throw new Error('İzin verilen caddelerle doğrulanmış rota bulunamadı');
   routePaths[key]=coords.map(c=>L.latLng(c[1],c[0]));
  }catch(error){
   console.warn('Güzergah doğrulanamadı:',key,error);
@@ -320,6 +307,7 @@ async function loadRoutes(){
  }else{
   $('mapStatus').textContent=
    'Harita servisinden güzergâh bilgisi alınamadı';
+}
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
