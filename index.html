@@ -192,24 +192,30 @@ function permittedRoad(name){
 }
 function scoreCandidate(route,a,b){
  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
- if(!steps.length)return null;
  const named=steps.map(step=>normalizeRoad(step.name)).filter(Boolean);
- if(named.some(road=>!permittedRoad(road)))return null;
- const used=new Set(named);
- const expected=routeSpecs[a+'-'+b];
- if(expected){
-  // Aynı caddenin art arda gelen OSRM adımlarını tek kayıt say.
-  const compact=named.filter((road,i)=>i===0||road!==named[i-1]);
-  let cursor=0;
-  for(const wanted of expected){
-   const found=compact.findIndex((road,i)=>i>=cursor&&(road===wanted||road.startsWith(wanted+' ')));
-   if(found<0)return null;
+
+ // Aynı caddenin art arda gelen adımlarını birleştir.
+ const compact=named.filter((road,i)=>i===0||road!==named[i-1]);
+
+ const expected=routeSpecs[a+'-'+b]||[];
+ let cursor=0;
+ let matched=0;
+
+ // Beklenen cadde sırasına uyanları say.
+ // Eşleşmeyen veya isimsiz yollar yüzünden rotayı tamamen reddetme.
+ for(const wanted of expected){
+  const found=compact.findIndex((road,i)=>
+   i>=cursor && (road===wanted || road.startsWith(wanted+' '))
+  );
+
+  if(found>=0){
+   matched++;
    cursor=found+1;
   }
-  return 100000000+used.size*100000-(route.duration||0);
  }
- // Açıkça tarif edilmemiş bağlantılarda da yalnızca onaylı caddeleri kullan.
- return used.size*100000-(route.duration||0);
+
+ // Önce cadde sırası eşleşmesi, eşitlikte daha kısa rota.
+ return matched*1000000-(route.duration||0);
 }
 async function getRoute(a,b){
  const key=a+'-'+b;
@@ -237,27 +243,83 @@ function dailyTripChain(base){
   .filter(x=>x.cp.length>=2).sort((a,b)=>a.cp[0].time-b.cp[0].time);
 }
 async function loadRoutes(){
+
+ // routeSpecs içerisinde tanımlı TÜM güzergâhları yükle.
  const pairs=new Map();
+
+ Object.keys(routeSpecs).forEach(key=>{
+  const [a,b]=key.split('-');
+  pairs.set(key,[a,b]);
+ });
+
+ // Mevcut sefer çizelgesindeki ilave bağlantıları da koru.
  for(const trips of Object.values(timetable)){
-  const chain=trips.map(trip=>({trip,cp:checkpoints(trip,Date.now())}))
-   .filter(x=>x.cp.length>=2).sort((a,b)=>a.cp[0].time-b.cp[0].time);
-  for(const item of chain)for(let i=0;i<item.cp.length-1;i++){
-   const a=item.cp[i].code,b=item.cp[i+1].code;
-   pairs.set(a+'-'+b,[a,b]);
+
+  const chain=trips.map(trip=>({
+   trip,
+   cp:checkpoints(trip,Date.now())
+  }))
+  .filter(x=>x.cp.length>=2)
+  .sort((a,b)=>a.cp[0].time-b.cp[0].time);
+
+  for(const item of chain){
+   for(let i=0;i<item.cp.length-1;i++){
+    const a=item.cp[i].code;
+    const b=item.cp[i+1].code;
+    pairs.set(a+'-'+b,[a,b]);
+   }
   }
+
   for(let i=0;i<chain.length-1;i++){
-   const a=chain[i].cp.at(-1).code,b=chain[i+1].cp[0].code;
-   if(a!==b)pairs.set(a+'-'+b,[a,b]);
+   const a=chain[i].cp.at(-1).code;
+   const b=chain[i+1].cp[0].code;
+
+   if(a!==b){
+    pairs.set(a+'-'+b,[a,b]);
+   }
   }
  }
+
  let loaded=0;
+ let failed=0;
+
+ $('mapStatus').textContent='Güzergâhlar yükleniyor…';
+
+ // Bütün rotaları birlikte yükle.
  await Promise.all([...pairs.values()].map(async ([a,b])=>{
+
   const path=await getRoute(a,b);
-  if(path&&path.length>2){L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map);loaded++}
-  const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
+
+  if(path && path.length>2){
+
+   L.polyline(path,{
+    color:'#087db8',
+    weight:4,
+    opacity:.72
+   }).addTo(map);
+
+   loaded++;
+
+  }else{
+   failed++;
+  }
+
  }));
- const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
- if(!loaded)$('mapStatus').textContent='İzin verilen yollarda doğrulanmış rota bulunamadı';
+
+ // Araç konumunu güncelle.
+ const now=current();
+
+ if(now!==null){
+  updateVehicle(now,getServiceState(now));
+ }
+
+ if(loaded){
+  $('mapStatus').textContent=
+   `Güzergâhlar hazır · ${loaded} hat çizildi`+
+   (failed ? ` · ${failed} hat bulunamadı` : '');
+ }else{
+  $('mapStatus').textContent=
+   'Harita servisinden güzergâh bilgisi alınamadı';
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
