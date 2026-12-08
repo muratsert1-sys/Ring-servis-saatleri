@@ -163,7 +163,7 @@ function initMap(){
 async function getRoute(a,b){
  const key=a+'-'+b;if(routePaths[key])return routePaths[key];
  const reverseKey=b+'-'+a;
- // Yonlu yollarda ters guzergah ayni olmayabilir; her yon ayri sorgulanir.
+ // Each driving direction must be routed independently.
  const A=places[a],B=places[b];
  try{
   const url=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;
@@ -177,47 +177,72 @@ async function getRoute(a,b){
  }
  return routePaths[key]
 }
+function dailyTripChain(base){
+ return selectedTrips().map(trip=>({trip,cp:checkpoints(trip,base)}))
+  .filter(x=>x.cp.length>=2).sort((a,b)=>a.cp[0].time-b.cp[0].time);
+}
 async function loadRoutes(){
- // Tarifede gercekten ardisik olan durak ciftlerinin tamamini hazirla.
- // Onceki sabit liste BU1-BU4 ve BU2-FREN gibi seferleri atliyordu.
- const segments=new Map();
- for(const trips of Object.values(timetable))for(const trip of trips){
-  const codes=routeOrders[trip.dir].filter(code=>trip[code]);
-  for(let i=0;i<codes.length-1;i++){
-   const a=codes[i],b=codes[i+1];segments.set(a+'-'+b,[a,b]);
+ const pairs=new Map();
+ for(const trips of Object.values(timetable)){
+  const chain=trips.map(trip=>({trip,cp:checkpoints(trip,Date.now())}))
+   .filter(x=>x.cp.length>=2).sort((a,b)=>a.cp[0].time-b.cp[0].time);
+  for(const item of chain)for(let i=0;i<item.cp.length-1;i++){
+   const a=item.cp[i].code,b=item.cp[i+1].code;
+   pairs.set(a+'-'+b,[a,b]);
+  }
+  for(let i=0;i<chain.length-1;i++){
+   const a=chain[i].cp.at(-1).code,b=chain[i+1].cp[0].code;
+   if(a!==b)pairs.set(a+'-'+b,[a,b]);
   }
  }
  let loaded=0;
- await Promise.all([...segments.values()].map(async ([a,b])=>{
+ await Promise.all([...pairs.values()].map(async ([a,b])=>{
   const path=await getRoute(a,b);
   if(path&&path.length>2){L.polyline(path,{color:'#087db8',weight:4,opacity:.65}).addTo(map);loaded++}
   const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
  }));
- $('mapStatus').textContent=loaded===segments.size?'Guzergahlar yuklendi':'Bazi yol guzergahlari alinamadi; arac bu bolumlerde durakta bekletilir';
  const now=current();if(now!==null)updateVehicle(now,getServiceState(now));
+ if(!loaded)$('mapStatus').textContent='Yol rotalari alinamadi';
 }
 function pointAlong(path,f){if(!path||!path.length)return null;let lens=[],total=0;for(let i=1;i<path.length;i++){const d=path[i-1].distanceTo(path[i]);lens.push(d);total+=d}let target=Math.max(0,Math.min(1,f))*total;for(let i=0;i<lens.length;i++){if(target<=lens[i]){const k=lens[i]?target/lens[i]:0;return L.latLng(path[i].lat+(path[i+1].lat-path[i].lat)*k,path[i].lng+(path[i+1].lng-path[i].lng)*k)}target-=lens[i]}return path[path.length-1]}
 function updateVehicle(now,serviceState){
  if(!mapReady||!vehicleMarker)return;
- const state=serviceState||getServiceState(now);
- const active=state.active,upcoming=state.upcoming,last=state.last;
- if(active){
-  for(let i=0;i<active.cp.length-1;i++){
-   const a=active.cp[i],b=active.cp[i+1];
-   if(now>=a.time&&now<=b.time){
-    const path=routePaths[a.code+'-'+b.code];
-    if(!path||path.length<3){vehicleMarker.setLatLng([places[a.code].lat,places[a.code].lng]);$('mapStatus').textContent=`Sefer #${active.trip.n} · ${a.code==='FREN'?'Bosch Fren':a.code} noktasında · yol rotası bekleniyor`;return}
-    const duration=Math.max(1,b.time-a.time);
-    const progress=Math.max(0,Math.min(1,(now-a.time)/duration));
-    vehicleMarker.setLatLng(pointAlong(path,progress));
-    $('mapStatus').textContent=`Sefer #${active.trip.n} · Hareket halinde · ${a.code==='FREN'?'Bosch Fren':a.code} → ${b.code==='FREN'?'Bosch Fren':b.code}`;
-    return;
+ const chain=dailyTripChain(now);
+ const setStop=(code,text)=>{const v=places[code];vehicleMarker.setLatLng([v.lat,v.lng]);$('mapStatus').textContent=text};
+ const move=(a,b,start,end,label)=>{
+  const path=routePaths[a+'-'+b];
+  if(!path||path.length<3){setStop(a,label+' · Yol rotasi bekleniyor');return}
+  const progress=Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
+  vehicleMarker.setLatLng(pointAlong(path,progress));$('mapStatus').textContent=label;
+ };
+ for(let i=0;i<chain.length;i++){
+  const item=chain[i],cp=item.cp;
+  if(now<cp[0].time)break;
+  if(now<=cp.at(-1).time){
+   for(let j=0;j<cp.length-1;j++){
+    const a=cp[j],b=cp[j+1];
+    if(now>=a.time&&now<=b.time){move(a.code,b.code,a.time,b.time,`Sefer #${item.trip.n} · ${a.code} → ${b.code}`);return}
    }
   }
+  const next=chain[i+1];
+  if(next&&now>cp.at(-1).time&&now<next.cp[0].time){
+   const from=cp.at(-1),to=next.cp[0];
+   if(from.code===to.code){setStop(to.code,`Sonraki sefer ${fmt(to.time)} · ${to.code} bekliyor`);return}
+   // Unlisted transfer: estimated travel time, capped by the next departure.
+   const path=routePaths[from.code+'-'+to.code];
+   const meters=path&&path.length>1?path.slice(1).reduce((sum,v,k)=>sum+path[k].distanceTo(v),0):0;
+   const estimatedMs=Math.max(3,Math.min(12,meters?meters/350:6))*60000;
+   const arrival=Math.min(to.time,from.time+estimatedMs);
+   if(now<arrival)move(from.code,to.code,from.time,arrival,`Baglanti yolculugu · ${from.code} → ${to.code} (tahmini)`);
+   else setStop(to.code,`Sonraki sefer ${fmt(to.time)} · ${to.code} bekliyor`);
+   return;
+  }
  }
- const target=upcoming?upcoming.cp[0]:last?last.cp[last.cp.length-1]:{code:'BU1'},v=places[target.code];
- vehicleMarker.setLatLng([v.lat,v.lng]);
- $('mapStatus').textContent=upcoming?`Sefer #${upcoming.trip.n} bekliyor · ${target.code==='FREN'?'Bosch Fren':target.code} · ${fmt(target.time)}`:'Bugünkü bilinen tarife hareketleri tamamlandı';
+ if(chain.length){
+  const first=chain[0].cp[0],last=chain.at(-1).cp.at(-1);
+  if(now<first.time)setStop(first.code,`Ilk sefer ${fmt(first.time)} · ${first.code} bekliyor`);
+  else setStop(last.code,'Bugunku tarifeli seferler tamamlandi');
+ }else setStop('BU1','Bugun tarifeli sefer yok');
 }
 let timeSyncBusy=false;
 const TIME_FETCH_TIMEOUT=9000;
