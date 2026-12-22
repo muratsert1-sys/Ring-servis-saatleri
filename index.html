@@ -42,6 +42,7 @@
 <button data-factory="BU4" type="button">Bu4<small>Sarı Cd.</small></button>
 <button data-factory="FREN" type="button">Fren<small>Fren Sis.</small></button>
 </div>
+<section class="panel" style="border-left:5px solid #087db8"><label for="destination" style="display:block;font-weight:800;margin-bottom:9px">NEREYE GİTMEK İSTİYORSUNUZ?</label><select id="destination" style="width:100%;padding:13px;border:1px solid #b7cbd7;border-radius:12px;background:#fff;color:#193c50;font-size:16px"><option value="">Hedef fabrika seçin (isteğe bağlı)</option><option value="BU1">Bu1</option><option value="BU2">Bu2</option><option value="BU4">Bu4</option><option value="FREN">Bosch Fren</option></select><div id="journeyMessage" aria-live="polite" style="margin-top:12px;line-height:1.55;color:#294653">Hedef seçerseniz yalnızca uygun yöndeki seferler gösterilir.</div><a href="Servis.pdf" target="_blank" rel="noopener" style="display:inline-block;margin-top:12px;background:#08618f;color:white;text-decoration:none;border-radius:11px;padding:10px 14px;font-weight:750">📄 Orijinal servis saatleri (PDF)</a></section>
 <section class="panel">
 <div class="routehead"><div aria-label="UZTUR minibüs" class="busicon"><svg aria-hidden="true" height="40" viewbox="0 0 120 68" width="62"><rect fill="#fff" height="45" rx="10" stroke="#253746" stroke-width="3" width="108" x="5" y="9"></rect><path d="M15 15h80q9 0 9 8v12H15z" fill="#cfe8f5"></path><path d="M19 18h22v14H19zm27 0h22v14H46zm27 0h22v14H73z" fill="#6e9caf"></path><text fill="#08618f" font-size="13" font-weight="900" text-anchor="middle" x="57" y="46">UZTUR</text><circle cx="29" cy="55" fill="#25313b" r="9"></circle><circle cx="90" cy="55" fill="#25313b" r="9"></circle><circle cx="29" cy="55" fill="#cbd5dc" r="4"></circle><circle cx="90" cy="55" fill="#cbd5dc" r="4"></circle></svg></div><div class="routeinfo"><div class="eyebrow" id="routeEyebrow">SIRADAKİ RİNG</div><div class="route" id="routeText">Bu1 → Bu4</div></div><div class="depart"><span>GEÇİŞ</span><strong id="departTime">--:--</strong></div></div>
 <div class="countbox"><div class="countlabel">Geçişe Kalan Süre</div><div class="countrow"><div class="count" id="countdown">-- dk -- sn</div><div class="trip" id="tripNo">Sefer #—</div></div><div class="status" id="status">● Saat senkronizasyonu bekleniyor</div></div>
@@ -114,7 +115,7 @@ const timetable={
 };
 const places={BU1:{name:'BU1 · Yeşil Cd.',lat:40.246077,lng:28.949411},FREN:{name:'Bosch Fren',lat:40.242464,lng:28.959316},BU4:{name:'BU4 · Eflatun Cd.',lat:40.231904,lng:28.949534},BU2:{name:'BU2 · Eflatun Cd.',lat:40.234261,lng:28.946031}};
 const routeOrders={BU1:['BU1','FREN','BU4','BU2'],BU2:['BU2','BU4','FREN','BU1']};
-let factory='BU1',day='weekday',dayWasChosen=false,serverNow=null,serverPerf=0,map=null,vehicleMarker=null,mapReady=false,routePaths={};
+let destination='',factory='BU1',day='weekday',dayWasChosen=false,serverNow=null,serverPerf=0,map=null,vehicleMarker=null,mapReady=false,routePaths={};
 const $=id=>document.getElementById(id);
 function current(){return serverNow===null?null:serverNow+(performance.now()-serverPerf)}
 function parts(ms){return Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).map(x=>[x.type,x.value]));}
@@ -140,15 +141,38 @@ function getServiceState(now){
 }
 function routeText(t){return routeOrders[t.dir].filter(c=>t[c]).map(c=>c==='FREN'?'Bosch Fren':c).join(' → ')}
 function renderStops(t){const codes=routeOrders[t.dir].filter(c=>t[c]);$('stops').innerHTML=codes.map((c,i)=>`<span class="stop ${i===0?'first':i===codes.length-1?'last':''}">${c==='FREN'?'Bosch Fren':c}${i===0?' (Kalkış)':''}</span>`).join('<span class="arrow">›</span>')}
+function directionMatches(t){
+ if(!destination)return true;
+ if(destination===factory||!t[factory])return false;
+ const order=routeOrders[t.dir];
+ const from=order.indexOf(factory),to=order.indexOf(destination);
+ if(from<0||to<=from)return false;
+ // Intermediate stops require an explicit scheduled stop. Terminal factories
+ // BU1/BU2 are implied by the loop direction, even when arrival is not listed.
+ if(destination==='BU4'||destination==='FREN')return Boolean(t[destination]);
+ return true;
+}
+function journeyInfo(trip){
+ const box=$('journeyMessage');
+ if(!destination){box.textContent='Hedef seçerseniz yalnızca uygun yöndeki seferler gösterilir.';return;}
+if(destination===factory){box.innerHTML='<strong style="color:#dc2626;">Başlangıç ve hedef aynı. Farklı bir hedef seçin lütfen.</strong>';return;}
+ if(!trip){box.textContent=`${factory} → ${destination} yönünde bu gün için tarifede uygun sefer bulunamadı.`;return;}
+ const stopTime=trip[factory];
+ if(trip[destination]){
+  box.innerHTML=`<strong>${factory} → ${destination}</strong> yönündeki sefer: ${factory} <strong>${stopTime}</strong>, ${destination} <strong>${trip[destination]}</strong>. Bu saatler tarifede yazılıdır.`;
+ }else{
+  box.innerHTML=`<strong>${factory} → ${destination}</strong> yönündeki ring: ${factory} durağından <strong>${stopTime}</strong> saatinde geçer. Servis güzergâhını PDF'den teyit edebilirsiniz.`;
+ }
+}
 function render(){
- const now=current(); if(now===null){$('clock').textContent='İnternet saati bekleniyor…';$('departTime').textContent='--:--';$('countdown').textContent='Saat bekleniyor';$('status').textContent='● İnternet saati bağlantısı bekleniyor';return;} const serviceState=getServiceState(now),events=eventsAtFactory(now),isSunday=weekdayName(now)==='Sunday',next=events.find(e=>e.time>=now),fallback=events[0];
+ const now=current(); if(now===null){$('clock').textContent='İnternet saati bekleniyor…';$('departTime').textContent='--:--';$('countdown').textContent='Saat bekleniyor';$('status').textContent='● İnternet saati bağlantısı bekleniyor';return;} const serviceState=getServiceState(now),events=eventsAtFactory(now).filter(e=>directionMatches(e.trip)),isSunday=weekdayName(now)==='Sunday',next=events.find(e=>e.time>=now),fallback=events[0];
  const names={BU1:'BU1 (YEŞİL CD.)',BU2:'BU2 (EFLATUN CD.)',BU4:'BU4 (SARI CD.)',FREN:'BOSCH FREN'};
- $('clock').textContent=fmt(now,true);$('factoryLabel').textContent=names[factory];$('listTitle').textContent=factory+' GÜNLÜK GEÇİŞLERİ';$('tripCount').textContent=events.length+' GEÇİŞ';
- if(next||fallback){const t=(next||fallback).trip;$('routeEyebrow').textContent=t.dir+' ÇIKIŞLI · SIRADAKİ GEÇİŞ';$('routeText').textContent=routeText(t);renderStops(t)}else{$('routeText').textContent='Tarifede geçiş yok';$('stops').innerHTML=''}
+ $('clock').textContent=fmt(now,true);$('factoryLabel').textContent=names[factory];$('listTitle').textContent=destination?factory+' → '+destination+' UYGUN GEÇİŞLER':factory+' GÜNLÜK GEÇİŞLERİ';$('tripCount').textContent=events.length+' GEÇİŞ';
+ if(next||fallback){const t=(next||fallback).trip;$('routeEyebrow').textContent=(destination?factory+' → '+destination+' · SIRADAKİ UYGUN RİNG':t.dir+' ÇIKIŞLI · SIRADAKİ GEÇİŞ');$('routeText').textContent=destination?factory+' → '+destination:routeText(t);if(destination){$('stops').innerHTML='<span class="stop first">'+factory+' (Biniş)</span><span class="arrow">›</span><span class="stop last">'+destination+' (Hedef)</span>'}else renderStops(t);journeyInfo(t)}else{$('routeText').textContent='Tarifede uygun geçiş yok';$('stops').innerHTML='';journeyInfo(null)}
  if(isSunday){$('departTime').textContent='—';$('countdown').textContent='Servis yok';$('tripNo').textContent='Pazar';$('status').textContent='Pazar günü servis çalışmıyor.';$('advice').textContent='Bugün ring servisi bulunmuyor.';$('leave').textContent='—'}
  else if(!next){$('departTime').textContent='—';$('countdown').textContent='Seferler bitti';$('tripNo').textContent='—';$('status').textContent='Bugünkü geçişler tamamlandı.';$('advice').textContent='Bugünkü ring geçişleri sona erdi.';$('leave').textContent='—'}
  else{const remain=Math.max(0,Math.floor((next.time-now)/1000)),t=fmt(next.time);$('departTime').textContent=t;$('countdown').textContent=`${Math.floor(remain/60)} dk ${remain%60} sn`;$('tripNo').textContent='Sefer #'+next.trip.n;$('status').textContent=(factory==='BU1'||factory==='BU2')?'● Planlı kalkış':'● Tarifedeki planlı geçiş';$('leave').textContent=fmt(Math.max(now,next.time-180000));$('advice').innerHTML=`Ringin <strong>${t}</strong> saatindeki ${factory==='BU1'||factory==='BU2'?'kalkışına':'geçişine'} <strong>${Math.floor(remain/60)} dakika</strong> kaldı. Yaklaşık 3 dakika önce durakta olun.`}
- $('schedule').innerHTML=events.length?events.map(e=>{const isNext=e===next,past=e.time<now;return `<div class="row${isNext?' next':past?' past':''}"><div class="timepill">${fmt(e.time)}</div><div class="rowmain"><div class="rowroute">${e.trip.dir} çıkışlı ring</div><div class="rowdesc">Sefer #${e.trip.n} · ${factory==='BU1'||factory==='BU2'?'Kalkış':'Tarifedeki geçiş'} · ${routeText(e.trip)}</div></div><div class="rowstate">${isNext?'● Sıradaki':past?'Geçti':''}</div></div>`}).join(''):'<div class="empty">Seçilen gün ve durak için tarifede saat bulunmuyor.</div>';
+ $('schedule').innerHTML=events.length?events.map(e=>{const isNext=e===next,past=e.time<now;return `<div class="row${isNext?' next':past?' past':''}"><div class="timepill">${fmt(e.time)}</div><div class="rowmain"><div class="rowroute">${e.trip.dir} çıkışlı ring</div><div class="rowdesc">Sefer #${e.trip.n} · ${factory==='BU1'||factory==='BU2'?'Kalkış':'Tarifedeki geçiş'} · ${destination?factory+' → '+destination+' · '+(e.trip[destination]?'Varış '+e.trip[destination]:'Varış saati belirtilmemiş'):routeText(e.trip)}</div></div><div class="rowstate">${isNext?'● Sıradaki':past?'Geçti':''}</div></div>`}).join(''):'<div class="empty">Seçilen gün ve durak için tarifede saat bulunmuyor.</div>';
  updateVehicle(now,serviceState)
 }
 function initMap(){
@@ -402,6 +426,7 @@ async function syncTime(){
   else $('sync').textContent='İnternet saati aktif · yeniden senkronizasyon bekliyor';
  }finally{timeSyncBusy=false}
 }
+$('destination').addEventListener('change',e=>{destination=e.target.value;render()});
 $('factories').addEventListener('click',e=>{const b=e.target.closest('button[data-factory]');if(!b)return;factory=b.dataset.factory;document.querySelectorAll('[data-factory]').forEach(x=>x.classList.toggle('active',x===b));render();if(mapReady)map.setView([places[factory].lat,places[factory].lng],15)});
 document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{day=b.dataset.day;dayWasChosen=true;document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('active',x===b));render()}));
 render();initMap();syncTime();setInterval(render,1000);setInterval(()=>{if(serverNow===null&&!timeSyncBusy)syncTime()},15000);setInterval(()=>{if(serverNow!==null&&!timeSyncBusy)syncTime()},TIME_RESYNC_MS);
