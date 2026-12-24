@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-
 <html lang="tr">
 <head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
 <meta charset="utf-8"/>
@@ -34,7 +33,16 @@
 .ry-guide[hidden]{display:none}.ry-guide{margin-top:13px;border:1px solid #d5e0e8;background:#f2f7fa;border-radius:14px;padding:14px;color:#283b47;font-size:14px;line-height:1.6}.ry-guide ol{margin:8px 0 12px;padding-left:22px}.ry-close{background:#e0eaf0;border:0;border-radius:9px;padding:8px 13px;font-weight:700;cursor:pointer}
 @media(max-width:430px){.ry-actions{grid-template-columns:1fr}.ry-downloads{padding:16px}}
 </style>
+<!-- Google Analytics 4 -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-RKV8BZ03R8"></script>
 </head>
+
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-RKV8BZ03R8');
+</script>
 <body>
 
 <main class="wrap">
@@ -517,6 +525,19 @@ $('menuDate').textContent='Menü yükleniyor…';$('menuCards').innerHTML='<div 
   function toggle(show){guide.hidden=!show;open.setAttribute('aria-expanded',String(show));if(show)guide.scrollIntoView({block:'nearest',behavior:'smooth'});else open.focus();}
   open.addEventListener('click',function(){toggle(guide.hidden)});
   close.addEventListener('click',function(){toggle(false)});
+})();
+</script>
+<script>
+// Analytics: count download-link clicks, not confirmed completed downloads.
+(function(){
+  var apk=document.querySelector('a.ry-android[href*=".apk"]');
+  if(apk)apk.addEventListener('click',function(){
+    if(typeof window.gtag==='function')window.gtag('event','apk_download_click',{
+      file_name:'RingYemek_v2.2.0_21.1.41.apk',
+      link_url:apk.href,
+      platform:'android'
+    });
+  });
 })();
 </script>
 </body>
