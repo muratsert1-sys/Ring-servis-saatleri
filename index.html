@@ -35,6 +35,15 @@
 </style>
 <!-- Google Analytics 4 -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-RKV8BZ03R8"></script>
+<style>html.ry-in-webview .ry-downloads{display:none!important}</style>
+<script>
+(function(){
+  // Android WebView usually includes the ; wv marker in its user agent.
+  var ua=navigator.userAgent||'';
+  if(/Android/i.test(ua) && /;\s*wv[);]/i.test(ua))
+    document.documentElement.classList.add('ry-in-webview');
+})();
+</script>
 </head>
 
 <script>
@@ -528,16 +537,13 @@ $('menuDate').textContent='Menü yükleniyor…';$('menuCards').innerHTML='<div 
 })();
 </script>
 <script>
-// Analytics: count download-link clicks, not confirmed completed downloads.
 (function(){
-  var apk=document.querySelector('a.ry-android[href*=".apk"]');
-  if(apk)apk.addEventListener('click',function(){
-    if(typeof window.gtag==='function')window.gtag('event','apk_download_click',{
-      file_name:'RingYemek_v2.2.0_21.1.41.apk',
-      link_url:apk.href,
-      platform:'android'
-    });
+ var apk=document.querySelector('a.ry-android[href*=".apk"]');
+ if(apk)apk.addEventListener('click',function(){
+  if(typeof window.gtag==='function')window.gtag('event','apk_download_click',{
+   file_name:'RingYemek_v2.2.0_21.1.41.apk',link_url:apk.href,platform:'android'
   });
+ });
 })();
 </script>
 </body>
